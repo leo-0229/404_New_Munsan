@@ -1,0 +1,327 @@
+import {client,connectionHint,request,watchRoom} from './db.js';
+import {games,launchGame} from './games.js';
+import {omok} from './omok.js';
+import {renderAdmin} from './admin.js';
+import {button,element,recordNames,scoreText} from './ui.js';
+
+const $ = selector => document.querySelector(selector);
+const modal = $('#modal');
+const body = $('#modal-body');
+const toast = $('#toast');
+let controller;
+let user;
+let toastTimer;
+let lastActivity = Date.now();
+let signingOut = false;
+let guestBusy = false;
+const completedGames = new Set();
+const pendingGames = new Set();
+const gameGoal = $('#game-goal');
+const gameCompletion = $('#game-completion');
+
+function report(message) {
+  clearTimeout(toastTimer);
+  (modal.open ? modal : document.body).append(toast);
+  toast.textContent = message;
+  toastTimer = setTimeout(() => { toast.textContent = ''; },4500);
+}
+
+function closeModal() {
+  controller?.abort();
+  controller = undefined;
+  if (modal.open) modal.close();
+  document.body.append(toast);
+  body.replaceChildren();
+}
+
+function openModal(title) {
+  controller?.abort();
+  controller = new AbortController();
+  body.replaceChildren();
+  modal.classList.remove('game-modal');
+  gameGoal.hidden = true;
+  gameCompletion.hidden = true;
+  gameCompletion.replaceChildren();
+  toast.textContent = '';
+  $('#modal-title').textContent = title;
+  if (!modal.open) modal.showModal();
+  return controller.signal;
+}
+$('#close').onclick = closeModal;
+modal.addEventListener('cancel', event => { event.preventDefault(); closeModal(); });
+
+function showUser(next) {
+  user = next;
+  completedGames.clear();
+  pendingGames.clear();
+  lastActivity = Date.now();
+  const identity = $('#identity');
+  identity.hidden = !user;
+  identity.textContent = user ? (user.admin ? 'Admin' : `${user.student_no} ${user.name}`) : '';
+  $('#login').textContent = user ? '로그아웃 / 다음 사람 시작하기' : '로그인';
+  $('#admin-panel').hidden = !user?.admin;
+  $('#admin-login').hidden = Boolean(user);
+  $('#hero-login').hidden = Boolean(user);
+  for (const region of document.querySelectorAll('[data-member]')) region.hidden = !user;
+  $('#guestbook').hidden = !user || user.admin;
+  $('nav a[href="#guestbook"]').hidden = !user || user.admin;
+  $('#guest-name').textContent = user && !user.admin ? user.name : '';
+  updateProgress();
+}
+
+function updateProgress() {
+  const count = completedGames.size;
+  $('#experience-progress').textContent = `체험 완료 ${count}개 / 방명록까지 최소 2개`;
+  $('#guest-progress').textContent = count >= 2
+    ? `체험 ${count}개 완료 · 방명록을 남길 수 있어요.`
+    : `서로 다른 체험을 ${2-count}개 더 완료해 주세요.`;
+  $('#guest-sign').disabled = guestBusy || !user || user.admin || count < 2;
+  for (const card of document.querySelectorAll('.game-card')) {
+    const done = completedGames.has(card.dataset.game);
+    card.querySelector('.game-done').hidden = !done;
+    card.classList.toggle('completed',done);
+  }
+}
+
+function resetPerson() {
+  closeModal();
+  showUser(undefined);
+  $('#online').textContent = '접속 현황';
+}
+
+async function api(action,args,actor=user) {
+  try { return await request(action,args,actor); }
+  catch (error) {
+    if (error.expired && actor && actor === user) {
+      resetPerson();
+      report('세션이 종료되었습니다. 다시 로그인해 주세요.');
+    }
+    throw error;
+  }
+}
+
+async function signOut() {
+  if (!user || signingOut) return;
+  signingOut = true;
+  const actor = user;
+  resetPerson();
+  try {
+    await request('logout',{},actor);
+    if (!user) report('로그아웃했습니다. 다음 사람이 시작할 수 있어요.');
+  } catch (error) {
+    if (!user && !error.expired) report('이 PC를 초기화했습니다. 접속 현황은 잠시 후 갱신됩니다.');
+  } finally { signingOut = false; }
+  void refreshOnline();
+}
+
+for (const event of ['pointerdown','keydown','input']) {
+  window.addEventListener(event, () => { lastActivity = Date.now(); },{passive:true});
+}
+
+function openLogin(admin=false,onSuccess) {
+  if (!client) { report('Supabase 연결 후 로그인할 수 있어요.'); return; }
+  const signal = openModal(admin ? '관리자 로그인' : '부스 로그인');
+  const form = document.createElement('form');
+  form.autocomplete = 'off';
+  form.innerHTML = admin
+    ? '<label>관리자 계정<input value="Admin" readonly></label><label>관리자 비밀번호<input name="password" type="password" autocomplete="off" required minlength="12" maxlength="64"></label><div class="row"><button class="blue">로그인</button></div>'
+    : '<label>학번<input name="student_no" inputmode="numeric" pattern="[0-9]{3,12}" maxlength="12" required></label><label>이름<input name="name" maxlength="30" required></label><label>4자리 PIN<input name="password" type="password" autocomplete="off" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><div class="row"><button class="blue" name="mode" value="login">로그인</button><button name="mode" value="register">처음이면 가입</button></div>';
+  const status = element('p','','error');
+  status.setAttribute('role','status');
+  form.append(status);
+  body.append(form);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const args = Object.fromEntries(new FormData(form));
+    const controls = form.querySelectorAll('button');
+    const action = admin ? 'admin_login' : event.submitter?.value || 'login';
+    for (const control of controls) control.disabled = true;
+    status.textContent = '확인 중…';
+    try {
+      const next = await request(action,args);
+      if (signal.aborted) {
+        void request('logout',{},next).catch(() => {});
+        return;
+      }
+      form.reset();
+      showUser(next);
+      closeModal();
+      report(`${next.name}님, 환영합니다!`);
+      void refreshOnline();
+      onSuccess?.();
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.message;
+    } finally {
+      for (const control of controls) control.disabled = false;
+    }
+  };
+  form.querySelector('input:not([readonly])').focus();
+}
+
+$('#login').onclick = () => user ? void signOut() : openLogin();
+$('#hero-login').onclick = () => openLogin();
+$('#admin-login').onclick = () => openLogin(true,openAdmin);
+$('#admin-panel').onclick = openAdmin;
+function openAdmin() {
+  if (!user?.admin) return;
+  const signal = openModal('관리자 도구');
+  void renderAdmin({body,signal,api,report});
+}
+
+let onlinePanel;
+async function refreshOnline() {
+  if (!client) return;
+  const actor = user;
+  const panel = onlinePanel;
+  try {
+    const data = await api('online',{},actor);
+    if (actor !== user) return;
+    $('#online').textContent = `접속 ${data.count}명`;
+    if (!panel?.isConnected) return;
+    panel.replaceChildren(element('p',`현재 접속 중인 학생 ${data.count}명`));
+    if (actor?.admin && data.people?.length) {
+      const list = element('ul');
+      for (const person of data.people) list.append(element('li',`${person.student_no} ${person.name}`));
+      panel.append(list);
+    }
+  } catch (error) {
+    if (panel?.isConnected) panel.replaceChildren(element('p',error.message,'error'));
+  }
+}
+$('#online').onclick = () => {
+  openModal('현재 접속자');
+  onlinePanel = element('div',client ? '불러오는 중…' : 'Supabase를 연결하면 접속 현황을 볼 수 있어요.');
+  body.append(onlinePanel);
+  void refreshOnline();
+};
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && user && Date.now() - lastActivity >= 7*60*1000) void signOut();
+});
+setInterval(() => {
+  if (user && Date.now() - lastActivity >= 7*60*1000) void signOut();
+  else void refreshOnline();
+},20000);
+
+async function save(game,score,accuracy) {
+  if (!user) {
+    openLogin();
+    return false;
+  }
+  const actor = user;
+  const signal = controller?.signal;
+  try {
+    await api('record',{game,score,accuracy},actor);
+    if (user === actor && !signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
+    return true;
+  } catch (error) {
+    if (user === actor && !signal?.aborted) report(error.message);
+    return false;
+  }
+}
+
+for (const [id,icon,title,goal,color] of games) {
+  const card = button(null,() => {
+    if (!user) { openLogin(); return; }
+    const actor = user;
+    const signal = openModal(title);
+    modal.classList.add('game-modal');
+    gameGoal.hidden = false;
+    gameGoal.textContent = '완료 조건 · ' + goal;
+    if (completedGames.has(id)) {
+      gameCompletion.hidden = false;
+      gameCompletion.textContent = '✓ 완료한 체험';
+    }
+    async function complete() {
+      if (actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
+      pendingGames.add(id);
+      try {
+        await api('experience_complete',{game:id},actor);
+        if (actor !== user) return;
+        completedGames.add(id);
+        updateProgress();
+        if (!signal.aborted) {
+          gameCompletion.hidden = false;
+          gameCompletion.textContent = completedGames.size === 2
+            ? '✓ 체험 완료 · 이제 방명록을 남길 수 있어요.'
+            : '✓ 체험 완료';
+        }
+      } catch (error) {
+        if (actor !== user) return;
+        if (signal.aborted) { report(error.message); return; }
+        gameCompletion.hidden = false;
+        gameCompletion.replaceChildren(element('span',error.message,'error'),button('완료 다시 저장',complete));
+      } finally { if (actor === user) pendingGames.delete(id); }
+    }
+    const context = {body,signal,save,api,watchRoom,currentUser:() => user,report,live:Boolean(client),complete};
+    if (id === 'omok') omok(context);
+    else launchGame(id,context);
+  },'game-card');
+  card.dataset.game = id;
+  card.style.setProperty('--chip',color);
+  const glyph = element('i',icon);
+  glyph.setAttribute('aria-hidden','true');
+  const text = element('span');
+  const done = element('span','✓ 완료','game-done');
+  done.hidden = true;
+  text.append(element('strong',title),element('small',goal),done);
+  const arrow = element('b','↗');
+  arrow.setAttribute('aria-hidden','true');
+  card.append(glyph,text,arrow);
+  $('#game-list').append(card);
+}
+
+$('#rank').onclick = () => {
+  if (!user) { openLogin(); return; }
+  const signal = openModal('공유 랭킹');
+  const tabs = element('div',null,'row');
+  const content = element('div',null,'stack');
+  body.append(tabs,content);
+  let current;
+  async function load(game) {
+    const selection = Symbol();
+    current = selection;
+    for (const control of tabs.children) control.setAttribute('aria-pressed',String(control.dataset.game === game));
+    content.replaceChildren(element('p',client ? '불러오는 중…' : 'Supabase를 연결하면 공유 랭킹을 볼 수 있어요.','item muted'));
+    if (!client) return;
+    try {
+      const records = await api('rank',{game});
+      if (signal.aborted || current !== selection) return;
+      const list = element('ol');
+      for (const record of records) list.append(element('li',`${record.name} · ${scoreText(record)}`));
+      content.replaceChildren(records.length ? list : element('p','아직 기록이 없습니다.','item muted'));
+    } catch (error) {
+      if (!signal.aborted && current === selection) content.replaceChildren(element('p',error.message,'item error'));
+    }
+  }
+  for (const [game,title] of Object.entries(recordNames)) {
+    const control = button(title, () => load(game));
+    control.dataset.game = game;
+    tabs.append(control);
+  }
+  void load('typing');
+};
+
+const guestSign = $('#guest-sign');
+guestSign.onclick = async () => {
+  const actor = user;
+  if (!actor || actor.admin || guestSign.disabled) return;
+  guestBusy = true;
+  updateProgress();
+  try {
+    await api('guest_sign',{},actor);
+    if (actor === user) {
+      resetPerson();
+      report('방명록에 이름을 남겼습니다. 다음 사람이 시작할 수 있어요.');
+      void refreshOnline();
+    }
+  } catch (error) {
+    if (actor === user) report(error.message);
+  } finally { guestBusy = false; updateProgress(); }
+};
+
+if (!client) {
+  const notice = $('#connection');
+  notice.hidden = false;
+  notice.textContent = connectionHint;
+}
+void refreshOnline();

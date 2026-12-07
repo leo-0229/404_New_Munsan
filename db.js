@@ -1,0 +1,51 @@
+import {SUPABASE_URL,SUPABASE_ANON_KEY} from './config.js';
+
+const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+export let client;
+if (configured) {
+  try {
+    const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
+    });
+  } catch (error) {
+    console.error('Supabase 초기화 실패', error);
+  }
+}
+
+export const connectionHint = configured
+  ? 'Supabase에 연결하지 못했습니다. 설정과 인터넷 연결을 확인하세요.'
+  : '부스를 열려면 Supabase 연결 설정이 필요합니다.';
+
+export async function request(action, args, user) {
+  if (!client) throw new Error('Supabase를 연결하면 이용할 수 있어요.');
+  const token = user?.token ?? null;
+  const calls = {
+    guest_sign:['booth_guest_sign',{token}],
+    experience_complete:['booth_experience_complete',{token,game_id:args?.game}]
+  };
+  const omok = action.startsWith('omok_');
+  const [name,params] = omok
+    ? ['booth_omok',{action:action.slice(5),args:args ?? {},token}]
+    : calls[action] ?? ['booth_api',{action,args:args ?? {},token}];
+  const {data,error} = await client.rpc(name,params);
+  if (error) {
+    if (omok && error.code === 'PGRST202') {
+      throw new Error('운영자가 오목 SQL을 적용하면 온라인 대전을 사용할 수 있어요.');
+    }
+    if (calls[action] && error.code === 'PGRST202') {
+      throw new Error('운영자가 최신 체험 및 방명록 SQL을 적용하면 사용할 수 있어요.');
+    }
+    console.error('Supabase 요청 실패', action, error.code);
+    throw new Error('서버 요청에 실패했습니다. 연결 또는 SQL 설정을 확인해 주세요.');
+  }
+  if (data?.error) throw Object.assign(new Error(data.error),{expired:data.expired,unavailable:data.unavailable});
+  return data;
+}
+
+export function watchRoom(id, refresh) {
+  const channel = client.channel('booth-room-' + id)
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'booth_room_events',filter:'id=eq.'+id},refresh)
+    .subscribe(status => { if (status === 'SUBSCRIBED') refresh(); });
+  return () => { void client.removeChannel(channel); };
+}
