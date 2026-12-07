@@ -1,7 +1,7 @@
 import {button,element,recordNames,scoreText} from './ui.js';
 
 export async function renderAdmin({body,signal,api,report}) {
-  body.innerHTML = '<div class="stack"><div class="row" data-tabs></div><div class="stack" data-content></div></div>';
+  body.innerHTML = '<div class="stack"><a class="button blue" href="./desk.html" target="_blank" rel="noopener">도장 데스크 열기 ↗</a><div class="row" data-tabs></div><div class="stack" data-content></div></div>';
   const tabs = body.querySelector('[data-tabs]');
   const content = body.querySelector('[data-content]');
   const names = {accounts:'계정 및 접속자',records:'기록',guests:'방명록'};

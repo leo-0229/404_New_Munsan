@@ -1,0 +1,49 @@
+import {client,connectionHint,request} from './db.js';
+import {element} from './ui.js';
+
+const boards = [
+  ['typing','타자 연습',record => `${record.score.toLocaleString('ko-KR')}타/분`,record => `정확도 ${record.accuracy}%`],
+  ['flight','플래피 비행',record => `${record.score.toLocaleString('ko-KR')}개 통과`,() => ''],
+  ['lotto','로또 1등까지',record => `${record.score.toLocaleString('ko-KR')}회`,() => '적을수록 운이 좋아요']
+];
+const medals = ['🥇','🥈','🥉'];
+const columns = document.querySelector('#rank-columns');
+const views = boards.map(([game,title]) => {
+  const section = element('section',null,'rank-column panel');
+  const list = element('ol',null,'rank-list');
+  section.append(element('h2',title),list);
+  columns.append(section);
+  return {game,list};
+});
+
+async function load() {
+  try {
+    const results = await Promise.all(boards.map(([game]) => request('board',{game,size:10})));
+    results.forEach((records,index) => {
+      const [,,score,detail] = boards[index];
+      const {list} = views[index];
+      if (!records.length) { list.replaceChildren(element('li','아직 기록이 없어요. 첫 1등이 되어 보세요!','rank-empty')); return; }
+      list.replaceChildren(...records.map(record => {
+        const item = element('li',null,record.place <= 3 ? `top top-${record.place}` : '');
+        item.append(element('span',medals[record.place-1] ?? String(record.place),'rank-place'),
+          element('span',record.avatar || '🙂','rank-face'),
+          element('strong',record.name,'rank-name'),
+          element('span',score(record),'rank-score'),
+          element('small',detail(record),'rank-detail'));
+        return item;
+      }));
+    });
+    document.querySelector('#rank-updated').textContent = new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 갱신';
+  } catch (error) {
+    document.querySelector('#rank-updated').textContent = error.message;
+  }
+}
+
+if (!client) {
+  const notice = document.querySelector('#rank-notice');
+  notice.hidden = false;
+  notice.textContent = connectionHint;
+} else {
+  void load();
+  setInterval(load,15000);
+}

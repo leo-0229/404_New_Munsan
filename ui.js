@@ -15,6 +15,6 @@ export function button(text, handler, className) {
 export const recordNames = {typing:'타자 연습',flight:'플래피 비행',lotto:'로또 최소 횟수'};
 export function scoreText(record) {
   const score = record.score.toLocaleString('ko-KR');
-  if (record.game === 'typing') return `분당 ${score}자 · 정확도 ${record.accuracy}%`;
+  if (record.game === 'typing') return `${score}타/분 · 정확도 ${record.accuracy}%`;
   return score + (record.game === 'lotto' ? '회' : '점');
 }

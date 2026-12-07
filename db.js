@@ -22,7 +22,12 @@ export async function request(action, args, user) {
   const token = user?.token ?? null;
   const calls = {
     guest_sign:['booth_guest_sign',{token}],
-    experience_complete:['booth_experience_complete',{token,game_id:args?.game}]
+    experience_complete:['booth_experience_complete',{token,game_id:args?.game}],
+    record:['booth_record',{token,game:args?.game,score:args?.score,accuracy:args?.accuracy ?? null}],
+    me:['booth_me',{token}],
+    passport:['booth_passport',{token,avatar:args?.avatar ?? ''}],
+    board:['booth_rank',{game:args?.game,size:args?.size ?? 10}],
+    desk:['booth_desk',{token,action:args?.action,args:args?.args ?? {}}]
   };
   const omok = action.startsWith('omok_');
   const [name,params] = omok
@@ -34,7 +39,7 @@ export async function request(action, args, user) {
       throw new Error('운영자가 오목 SQL을 적용하면 온라인 대전을 사용할 수 있어요.');
     }
     if (calls[action] && error.code === 'PGRST202') {
-      throw new Error('운영자가 최신 체험 및 방명록 SQL을 적용하면 사용할 수 있어요.');
+      throw new Error('운영자가 최신 SQL(rewards.sql)을 적용하면 사용할 수 있어요.');
     }
     console.error('Supabase 요청 실패', action, error.code);
     throw new Error('서버 요청에 실패했습니다. 연결 또는 SQL 설정을 확인해 주세요.');

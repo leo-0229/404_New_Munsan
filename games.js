@@ -1,13 +1,13 @@
 import {schoolDay,SCHOOL_STAGES,SCHOOL_TARGET} from './school-day.js';
-import {typing,TYPING_PASS} from './typing.js';
+import {typing,TYPING_PASS,TYPING_ROWS} from './typing.js';
 import {stats,POKER_GOAL,DICE_GOAL} from './statistics.js';
 import {quiz,QUIZ_TOTAL,QUIZ_PASS} from './ai-quiz.js';
 
 const FLIGHT_GOAL = 5;
 
 export const games = [
-  ['typing','⌨','타자 연습',`한 문장을 정확도 ${TYPING_PASS}% 이상으로 입력`,'#e8e9ff'],
-  ['flight','▲','플래피 비행',`하트 3개로 장애물 ${FLIGHT_GOAL}개 통과`,'#fff0bd'],
+  ['typing','⌨','타자 연습',`한 쪽(${TYPING_ROWS}줄)을 정확도 ${TYPING_PASS}% 이상으로 입력`,'#e8e9ff'],
+  ['flight','▲','플래피 비행',`하트 3개로 시작해 장애물 ${FLIGHT_GOAL}개 통과 · 하늘의 하트를 먹으면 +1`,'#fff0bd'],
   ['chance','◇','문산의 하루',`${SCHOOL_STAGES}번 선택 후 체력·준비·관계 중 두 항목 ${SCHOOL_TARGET}점 이상`,'#ffeadb'],
   ['quiz','AI','AI 용어 퀴즈',`${QUIZ_TOTAL}문제 중 ${QUIZ_PASS}문제 이상 정답`,'#e4f4de'],
   ['stats','∑','통계 시뮬레이션',`포커 ${POKER_GOAL.toLocaleString('ko-KR')}패, 주사위 ${DICE_GOAL}회, 로또 1등 중 하나`,'#f1e6ff'],
@@ -19,6 +19,8 @@ const HEIGHT = 270;
 const GAP = 136;
 const SPEED = 108;
 const LIFE = 3;
+const MAX_LIFE = 5;
+const HEART_CHANCE = .3;
 const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
 
 function flight({body,save,signal,complete}) {
@@ -29,11 +31,11 @@ function flight({body,save,signal,complete}) {
   const status = body.querySelector('[role=status]');
   const hearts = body.querySelector('[data-hearts]');
   const scoreLabel = body.querySelector('[data-flight-score]');
-  let y,v,walls,score,lives,last,lastGap,protectedUntil,running = false,frame = 0,version = 0;
+  let y,v,walls,pickups = [],score,lives,last,lastGap,protectedUntil,running = false,frame = 0,version = 0;
 
   function hud() {
-    hearts.textContent = '♥'.repeat(lives) + '♡'.repeat(LIFE-lives);
-    hearts.setAttribute('aria-label',`하트 ${lives} / ${LIFE}`);
+    hearts.textContent = '♥'.repeat(lives) + '♡'.repeat(Math.max(0,LIFE-lives));
+    hearts.setAttribute('aria-label',`하트 ${lives}개 (최대 ${MAX_LIFE}개)`);
     scoreLabel.textContent = `${score} / ${FLIGHT_GOAL}개 통과`;
   }
 
@@ -49,12 +51,30 @@ function flight({body,save,signal,complete}) {
       ctx.fillRect(x,0,34,gap);
       ctx.fillRect(x,gap+GAP,34,HEIGHT-gap-GAP);
     }
+    for (const item of pickups) drawHeart(item.x,item.y,now);
     ctx.save();
     if (now < protectedUntil) ctx.globalAlpha = Math.floor(now/100)%2 ? .55 : .9;
     ctx.fillStyle = '#182138';
     ctx.fillRect(63,y-10,24,20);
     ctx.fillStyle = '#ffda58';
     ctx.fillRect(66,y-7,18,14);
+    ctx.restore();
+  }
+
+  function drawHeart(x,y,now) {
+    const s = 1 + Math.sin(now/160)*.08;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(s,s);
+    ctx.fillStyle = '#e23b62';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0,7);
+    ctx.bezierCurveTo(-13,-2,-8,-13,0,-6);
+    ctx.bezierCurveTo(8,-13,13,-2,0,7);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -84,7 +104,23 @@ function flight({body,save,signal,complete}) {
     if (!walls.length || walls.at(-1).x < WIDTH-168) {
       lastGap = clamp(lastGap + Math.random()*60-30,22,HEIGHT-GAP-22);
       walls.push({x:WIDTH,gap:lastGap});
+      // 하트는 두 장애물 사이 빈 하늘에 가끔 나타납니다.
+      if (walls.length > 1 && Math.random() < HEART_CHANCE) {
+        pickups.push({x:WIDTH+101,y:clamp(lastGap+GAP/2+Math.random()*50-25,24,HEIGHT-24)});
+      }
     }
+    for (const item of pickups) {
+      item.x -= SPEED*dt;
+      if (!item.taken && Math.abs(item.x-75) < 20 && Math.abs(item.y-y) < 20) {
+        item.taken = true;
+        if (lives < MAX_LIFE) {
+          lives++;
+          hud();
+          status.textContent = `하트 획득! ${lives}개`;
+        } else status.textContent = `하트가 가득 찼어요 (${MAX_LIFE}개)`;
+      }
+    }
+    pickups = pickups.filter(item => !item.taken && item.x > -20);
     for (const wall of walls) {
       wall.x -= SPEED*dt;
       const overlap = wall.x < 87 && wall.x+34 > 63;
@@ -113,7 +149,7 @@ function flight({body,save,signal,complete}) {
 
   function reset() {
     version++;
-    y=HEIGHT/2; v=0; walls=[]; score=0; lives=LIFE; lastGap=(HEIGHT-GAP)/2; protectedUntil=0;
+    y=HEIGHT/2; v=0; walls=[]; pickups=[]; score=0; lives=LIFE; lastGap=(HEIGHT-GAP)/2; protectedUntil=0;
     hud();
   }
   function jump() {

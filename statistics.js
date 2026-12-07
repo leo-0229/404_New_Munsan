@@ -79,10 +79,34 @@ function pokerHand() {
   const hand = straight && flush ? 8 : groups[0] === 4 ? 7
     : groups[0] === 3 && groups[1] === 2 ? 6 : flush ? 5 : straight ? 4
     : groups[0] === 3 ? 3 : groups[1] === 2 ? 2 : groups[0] === 2 ? 1 : 0;
-  return {hand,cards:[...cards].map(card => ranks[card % 13] + suits[Math.floor(card / 13)])};
+  return {hand,cards:[...cards].map(card => ranks[card % 13] + suits[Math.floor(card / 13)]),
+    codes:[...cards].map(card => ranks[card % 13] + 'SHDC'[Math.floor(card / 13)])};
+}
+
+const RANK_NAMES = {A:'에이스',T:'10',J:'잭',Q:'퀸',K:'킹'};
+const SUIT_NAMES = {'♠':'스페이드','♥':'하트','♦':'다이아몬드','♣':'클로버'};
+function cardImage(code,label,index,animate) {
+  const image = new Image(90,126);
+  image.src = `./cards/${code}.png`;
+  image.alt = `${SUIT_NAMES[label.slice(-1)]} ${RANK_NAMES[label[0]] ?? label[0]}`;
+  image.decoding = 'async';
+  image.draggable = false;
+  if (animate) {
+    image.classList.add('deal');
+    image.style.animationDelay = `${index*70}ms`;
+  }
+  return image;
+}
+// 카드 이미지를 미리 불러 연속 뽑기 중에도 깜빡이지 않게 합니다.
+let cardsPreloaded = false;
+function preloadCards() {
+  if (cardsPreloaded) return;
+  cardsPreloaded = true;
+  for (const rank of 'A23456789TJQK') for (const suit of 'SHDC') new Image().src = `./cards/${rank}${suit}.png`;
 }
 
 function poker(panel, complete) {
+  preloadCards();
   panel.innerHTML = '<div class="row"><button>5장 뽑기</button><button class="blue">1,000패 연속 뽑기</button><button>초기화</button></div><div class="poker-layout"><div class="stack"><div data-cards class="row poker-cards" aria-label="최근 뽑은 카드"></div><p data-summary></p><label data-progress hidden>연속 뽑기<progress max="1000" value="0"></progress></label><div data-chart></div></div><section class="panel poker-history"><h3>뽑은 패</h3><ol data-history aria-label="최근 1,000패" tabindex="0"></ol></section></div><p class="status-message" role="status"></p>';
   const [once,many,reset] = panel.querySelectorAll('button');
   const display = panel.querySelector('[data-cards]');
@@ -110,7 +134,7 @@ function poker(panel, complete) {
     if (previousTop > 0 && history.childElementCount < POKER_GOAL) {
       history.scrollTop = previousTop+history.scrollHeight-previousHeight;
     }
-    display.replaceChildren(...last.cards.map(card => element('span',card,/[♥♦]/.test(card) ? 'red' : '')));
+    display.replaceChildren(...last.codes.map((code,i) => cardImage(code,last.cards[i],i,count === 1)));
     summary.textContent = `최근 ${pokerOdds[last.hand][0]} · 누적 ${format(total)}패`;
     render();
   }
@@ -168,15 +192,79 @@ const diceModes = {
   product:{name:'곱',target:12,calculate:(a,b)=>a*b}
 };
 
+const PIPS = {1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+// 각 눈이 위(화면 쪽)를 보도록 주사위를 돌리는 각도 [X, Y]
+const FACE_TURN = {1:[0,0],2:[-90,0],3:[0,-90],4:[0,90],5:[90,0],6:[0,180]};
+const FACE_PLACE = {1:'translateZ(var(--h))',2:'rotateX(90deg) translateZ(var(--h))',3:'rotateY(90deg) translateZ(var(--h))',
+  4:'rotateY(-90deg) translateZ(var(--h))',5:'rotateX(-90deg) translateZ(var(--h))',6:'rotateY(180deg) translateZ(var(--h))'};
+
+function makeDie() {
+  const position = element('div',null,'die-pos');
+  const shadow = element('span',null,'die-shadow');
+  const lift = element('div',null,'die-lift');
+  const cube = element('div',null,'die');
+  for (const value of [1,2,3,4,5,6]) {
+    const face = element('span',null,'die-face');
+    face.style.transform = FACE_PLACE[value];
+    for (let cell=1;cell<=9;cell++) face.append(element('i',null,PIPS[value].includes(cell) ? 'pip' : ''));
+    cube.append(face);
+  }
+  lift.append(cube);
+  position.append(shadow,lift);
+  return {position,shadow,lift,cube,x:0,y:0,turn:[0,0,0]};
+}
+
+function throwDie(die,value,slot,table,quick) {
+  const width = table.clientWidth, height = table.clientHeight;
+  const x = width*(slot ? .64 : .36) + (Math.random()-.5)*width*.16 - 36;
+  const y = height*.5 + (Math.random()-.5)*height*.3 - 36;
+  const startX = x + (Math.random()-.5)*120, startY = -110;
+  const spins = quick ? 1 : 2 + Math.floor(Math.random()*2);
+  const [faceX,faceY] = FACE_TURN[value];
+  const z = Math.floor(Math.random()*360);
+  const end = [faceX + 360*spins*(Math.random() < .5 ? 1 : -1),faceY + 360*spins,z];
+  const from = `rotateZ(${z+200}deg) rotateX(${end[0]+150}deg) rotateY(${end[1]-210}deg)`;
+  const to = `rotateZ(${z}deg) rotateX(${end[0]}deg) rotateY(${end[1]}deg)`;
+  const duration = quick ? 650 : 1150 + Math.random()*200;
+  const timing = {duration,fill:'forwards'};
+  die.position.animate([
+    {transform:`translate(${startX}px,${startY}px)`},
+    {transform:`translate(${x+(startX-x)*.25}px,${y-18}px)`,offset:.5},
+    {transform:`translate(${x}px,${y}px)`}
+  ],{...timing,easing:'cubic-bezier(.2,.7,.3,1)'});
+  die.lift.animate([
+    {transform:'translateZ(186px)'},
+    {transform:'translateZ(36px)',offset:.42,easing:'ease-out'},
+    {transform:'translateZ(70px)',offset:.58,easing:'ease-in'},
+    {transform:'translateZ(36px)',offset:.74,easing:'ease-out'},
+    {transform:'translateZ(45px)',offset:.84,easing:'ease-in'},
+    {transform:'translateZ(36px)'}
+  ],timing);
+  die.cube.animate([{transform:from},{transform:to}],{...timing,easing:'cubic-bezier(.15,.6,.25,1)'});
+  die.shadow.animate([
+    {transform:'scale(.45)',opacity:.12},
+    {transform:'scale(1)',opacity:.45,offset:.42},
+    {transform:'scale(.8)',opacity:.3,offset:.58},
+    {transform:'scale(1)',opacity:.45,offset:.74},
+    {transform:'scale(1)',opacity:.45}
+  ],timing);
+  return duration;
+}
+
 function dice(panel, complete) {
-  panel.innerHTML = '<label>미션 및 분포<select><option value="sum">합이 7</option><option value="diff">차가 2</option><option value="product">곱이 12</option></select></label><div class="row"><button>한 번 굴리기</button><button class="blue">100회 굴리기</button><button>초기화</button></div><div class="row dice-pips" data-dice></div><p role="status"></p><div data-chart></div>';
+  panel.innerHTML = '<label>미션 및 분포<select><option value="sum">합이 7</option><option value="diff">차가 2</option><option value="product">곱이 12</option></select></label><div class="row"><button>한 번 굴리기</button><button class="blue">100회 굴리기</button><button>초기화</button></div><div class="dice-stage" aria-hidden="true"><div class="dice-table" data-table></div></div><p role="status"></p><div data-chart></div>';
   const select = panel.querySelector('select');
   const [once,many,reset] = panel.querySelectorAll('button');
-  const display = panel.querySelector('[data-dice]');
+  const table = panel.querySelector('[data-table]');
   const summary = panel.querySelector('[role=status]');
   const chart = panel.querySelector('[data-chart]');
   const observations = {};
-  let total = 0, recent;
+  const pair = [makeDie(),makeDie()];
+  table.append(pair[0].position,pair[1].position);
+  for (const [i,die] of pair.entries()) {
+    die.position.style.transform = `translate(${i ? 200 : 110}px,60px)`;
+  }
+  let total = 0, recent, rolling = false, timer = 0;
   for (const mode of Object.keys(diceModes)) observations[mode] = new Map();
   const theoretical = Object.fromEntries(Object.entries(diceModes).map(([key,{calculate}]) => {
     const counts = new Map();
@@ -194,31 +282,45 @@ function dice(panel, complete) {
     plot(chart,`주사위 두 개의 ${name}`,theoretical[mode].map(([number,n]) => ({
       label:String(number),observed:total ? (counts.get(number) ?? 0)/total : null,theory:n/36,selected:number === target
     })));
-    summary.textContent = recent ? `최근 ${recent.join(', ')} · 미션 성공 ${format(hits)} / ${format(total)}회 (${percent(hits/total)})` : '';
+    summary.textContent = rolling ? '데구르르…' : recent ? `최근 ${recent.join(', ')} · 미션 성공 ${format(hits)} / ${format(total)}회 (${percent(hits/total)})` : '';
   }
   function roll(count) {
-    for (let i=0;i<count;i++) {
-      recent = [rollDice(),rollDice()];
-      for (const [mode,{calculate}] of Object.entries(diceModes)) {
-        const counts = observations[mode];
-        const outcome = calculate(...recent);
-        counts.set(outcome,(counts.get(outcome) ?? 0)+1);
-      }
-    }
-    total += count;
-    display.replaceChildren(...recent.map(number => {
-      const face = element('span','⚀⚁⚂⚃⚄⚅'[number-1]);
-      face.setAttribute('aria-label',number + '점');
-      return face;
-    }));
+    if (rolling) return;
+    const outcomes = Array.from({length:count},() => [rollDice(),rollDice()]);
+    const outcome = outcomes.at(-1);
+    rolling = true;
+    once.disabled = many.disabled = true;
     render();
-    if (total >= DICE_GOAL) complete();
+    const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = Math.max(...pair.map((die,i) => throwDie(die,outcome[i],i,table,quick)));
+    timer = setTimeout(() => {
+      rolling = false;
+      once.disabled = many.disabled = false;
+      for (const pair of outcomes) {
+        for (const [mode,{calculate}] of Object.entries(diceModes)) {
+          const counts = observations[mode];
+          const result = calculate(...pair);
+          counts.set(result,(counts.get(result) ?? 0)+1);
+        }
+      }
+      total += count;
+      recent = outcome;
+      render();
+      if (total >= DICE_GOAL) complete();
+    },duration);
   }
   select.onchange = render;
   once.onclick = () => roll(1);
   many.onclick = () => roll(100);
-  reset.onclick = () => { for (const counts of Object.values(observations)) counts.clear(); total=0; recent=null; display.replaceChildren(); render(); };
+  reset.onclick = () => {
+    clearTimeout(timer);
+    rolling = false;
+    once.disabled = many.disabled = false;
+    for (const counts of Object.values(observations)) counts.clear();
+    total = 0; recent = null; render();
+  };
   render();
+  return () => clearTimeout(timer);
 }
 
 const jackpot = 1/8145060;
@@ -291,7 +393,7 @@ export function stats({body,save,signal,complete}) {
     stop();
     stop = () => {};
     if (select.value === 'poker') stop = poker(panel,complete);
-    else if (select.value === 'dice') dice(panel,complete);
+    else if (select.value === 'dice') stop = dice(panel,complete);
     else stop = lotto(panel,{save,complete});
   };
   select.onchange();

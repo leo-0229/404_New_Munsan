@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>도장 데스크 · 404_New_Munsan</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./desk.js"></script>
+</head>
+<body class="desk-body">
+  <header class="top"><div class="wrap top-inner">
+    <a class="brand" href="./"><span>&gt;_</span> 404<span class="brand-room">ROOM</span></a>
+    <strong class="desk-title">도장 데스크</strong>
+    <div class="account"><span id="desk-updated" class="muted"></span><button id="desk-logout" hidden>로그아웃</button></div>
+  </div></header>
+  <main class="wrap desk" id="main">
+    <form id="desk-login" class="panel stack desk-login" autocomplete="off" hidden>
+      <h2>관리자 로그인</h2>
+      <p class="muted">도장 데스크는 관리자 계정으로 엽니다.</p>
+      <label>관리자 비밀번호<input name="password" type="password" autocomplete="off" required minlength="8" maxlength="64"></label>
+      <p class="error" role="status"></p>
+      <div class="row"><button class="blue">열기</button></div>
+    </form>
+    <section id="desk-board" hidden>
+      <div class="desk-stats" id="desk-stats"></div>
+      <div class="desk-items" id="desk-items"></div>
+      <div class="row desk-tabs" role="tablist">
+        <button data-tab="treats" aria-pressed="true">과자 지급</button>
+        <button data-tab="users" aria-pressed="false">사용자 관리</button>
+        <button data-tab="records" aria-pressed="false">랭킹 관리</button>
+        <a class="button" href="./rank.html" target="_blank" rel="noopener">랭킹 전광판 ↗</a>
+      </div>
+      <div class="row desk-tools">
+        <input id="desk-search" type="search" placeholder="학번 또는 이름으로 찾기" aria-label="학번 또는 이름으로 찾기">
+        <button id="desk-pending" aria-pressed="true">줄 선 사람만</button>
+        <button id="desk-refresh">새로 고침</button>
+      </div>
+      <ol id="desk-list" class="desk-list" aria-live="polite"></ol>
+      <div id="desk-extra" class="stack" hidden></div>
+    </section>
+    <p id="desk-notice" class="notice" hidden></p>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

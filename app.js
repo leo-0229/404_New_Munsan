@@ -3,6 +3,7 @@ import {games,launchGame} from './games.js';
 import {omok} from './omok.js';
 import {renderAdmin} from './admin.js';
 import {button,element,recordNames,scoreText} from './ui.js';
+import {passportCard,passportDesk,rewardText,REQUIRED} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const modal = $('#modal');
@@ -15,6 +16,7 @@ let lastActivity = Date.now();
 let signingOut = false;
 let guestBusy = false;
 const completedGames = new Set();
+let profile = {};
 const pendingGames = new Set();
 const gameGoal = $('#game-goal');
 const gameCompletion = $('#game-completion');
@@ -53,11 +55,12 @@ modal.addEventListener('cancel', event => { event.preventDefault(); closeModal()
 function showUser(next) {
   user = next;
   completedGames.clear();
+  profile = {};
   pendingGames.clear();
   lastActivity = Date.now();
   const identity = $('#identity');
   identity.hidden = !user;
-  identity.textContent = user ? (user.admin ? 'Admin' : `${user.student_no} ${user.name}`) : '';
+  identity.textContent = user ? (user.admin ? 'Admin' : `${user.student_no} ${user.name} · 내 여권`) : '';
   $('#login').textContent = user ? '로그아웃 / 다음 사람 시작하기' : '로그인';
   $('#admin-panel').hidden = !user?.admin;
   $('#admin-login').hidden = Boolean(user);
@@ -67,15 +70,31 @@ function showUser(next) {
   $('nav a[href="#guestbook"]').hidden = !user || user.admin;
   $('#guest-name').textContent = user && !user.admin ? user.name : '';
   updateProgress();
+  if (user && !user.admin) void loadMe();
+}
+
+async function loadMe() {
+  const actor = user;
+  try {
+    const me = await api('me',{},actor);
+    if (actor !== user) return;
+    profile = me;
+    for (const game of me.games) completedGames.add(game);
+    updateProgress();
+  } catch (error) {
+    if (actor === user && !error.expired) report(error.message);
+  }
 }
 
 function updateProgress() {
   const count = completedGames.size;
-  $('#experience-progress').textContent = `체험 완료 ${count}개 / 방명록까지 최소 2개`;
-  $('#guest-progress').textContent = count >= 2
-    ? `체험 ${count}개 완료 · 방명록을 남길 수 있어요.`
-    : `서로 다른 체험을 ${2-count}개 더 완료해 주세요.`;
-  $('#guest-sign').disabled = guestBusy || !user || user.admin || count < 2;
+  const treats = rewardText(profile.rewards ?? []);
+  $('#experience-progress').textContent = `체험 완료 ${count}개 / 이수까지 ${REQUIRED}개` + (treats ? ` · 받을 과자: ${treats}` : '')
+    + (profile.revisit ? ' · 재방문이라 이수 마이쮸는 없어요 (최고 기록 트윅스는 가능)' : '');
+  $('#guest-progress').textContent = count >= REQUIRED
+    ? `체험 ${count}개 완료 · 이수! 방명록을 남길 수 있어요.`
+    : `서로 다른 체험을 ${REQUIRED-count}개 더 완료해 주세요.`;
+  $('#guest-sign').disabled = guestBusy || !user || user.admin || count < REQUIRED;
   for (const card of document.querySelectorAll('.game-card')) {
     const done = completedGames.has(card.dataset.game);
     card.querySelector('.game-done').hidden = !done;
@@ -120,11 +139,23 @@ for (const event of ['pointerdown','keydown','input']) {
 
 function openLogin(admin=false,onSuccess) {
   if (!client) { report('Supabase 연결 후 로그인할 수 있어요.'); return; }
-  const signal = openModal(admin ? '관리자 로그인' : '부스 로그인');
+  const signal = openModal(admin ? '관리자 로그인' : '404 ROOM 출입국 관리소');
+  if (!admin) {
+    modal.classList.add('game-modal');
+    passportDesk({body,request,signal,onDone:next => {
+      if (signal.aborted) return;
+      showUser(next);
+      closeModal();
+      report(`${next.name}님, 환영합니다!`);
+      void refreshOnline();
+      onSuccess?.();
+    }});
+    return;
+  }
   const form = document.createElement('form');
   form.autocomplete = 'off';
   form.innerHTML = admin
-    ? '<label>관리자 계정<input value="Admin" readonly></label><label>관리자 비밀번호<input name="password" type="password" autocomplete="off" required minlength="12" maxlength="64"></label><div class="row"><button class="blue">로그인</button></div>'
+    ? '<label>관리자 계정<input value="Admin" readonly></label><label>관리자 비밀번호<input name="password" type="password" autocomplete="off" required minlength="8" maxlength="64"></label><div class="row"><button class="blue">로그인</button></div>'
     : '<label>학번<input name="student_no" inputmode="numeric" pattern="[0-9]{3,12}" maxlength="12" required></label><label>이름<input name="name" maxlength="30" required></label><label>4자리 PIN<input name="password" type="password" autocomplete="off" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><div class="row"><button class="blue" name="mode" value="login">로그인</button><button name="mode" value="register">처음이면 가입</button></div>';
   const status = element('p','','error');
   status.setAttribute('role','status');
@@ -162,6 +193,14 @@ $('#login').onclick = () => user ? void signOut() : openLogin();
 $('#hero-login').onclick = () => openLogin();
 $('#admin-login').onclick = () => openLogin(true,openAdmin);
 $('#admin-panel').onclick = openAdmin;
+$('#identity').onclick = () => {
+  if (!user || user.admin) return;
+  const signal = openModal('내 여권');
+  const actor = user;
+  const draw = () => body.replaceChildren(passportCard({...profile,student_no:actor.student_no,name:actor.name,games:[...completedGames]}));
+  draw();
+  void loadMe().then(() => { if (!signal.aborted && actor === user) draw(); });
+};
 function openAdmin() {
   if (!user?.admin) return;
   const signal = openModal('관리자 도구');
@@ -210,8 +249,13 @@ async function save(game,score,accuracy) {
   const actor = user;
   const signal = controller?.signal;
   try {
-    await api('record',{game,score,accuracy},actor);
-    if (user === actor && !signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
+    const result = await api('record',{game,score,accuracy},actor);
+    if (user !== actor) return true;
+    if (result?.best && result.granted) {
+      report('부스 최고 기록 달성! 도장 데스크에서 트윅스 1개를 받아 가세요.');
+      void loadMe();
+    } else if (result?.best) report('부스 최고 기록 달성! (트윅스는 이미 받았거나 모두 나갔어요)');
+    else if (!signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
     return true;
   } catch (error) {
     if (user === actor && !signal?.aborted) report(error.message);
@@ -235,16 +279,21 @@ for (const [id,icon,title,goal,color] of games) {
       if (actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
       pendingGames.add(id);
       try {
-        await api('experience_complete',{game:id},actor);
+        const result = await api('experience_complete',{game:id},actor);
         if (actor !== user) return;
         completedGames.add(id);
+        if (result?.rewards) profile.rewards = result.rewards;
+        if (result?.revisit) profile.revisit = true;
         updateProgress();
+        const message = result?.granted
+          ? `✓ 도장 쾅! 체험 ${REQUIRED}개 이수 · 도장 데스크에서 마이쮸를 받아 가세요.`
+          : completedGames.size >= REQUIRED
+            ? `✓ 도장 쾅! 체험 ${completedGames.size}개 완료 · 이수했어요.` + (result?.revisit ? ' (재방문이라 마이쮸는 없어요)' : '')
+            : `✓ 도장 쾅! 이수까지 ${REQUIRED-completedGames.size}개 남았어요.`;
         if (!signal.aborted) {
           gameCompletion.hidden = false;
-          gameCompletion.textContent = completedGames.size === 2
-            ? '✓ 체험 완료 · 이제 방명록을 남길 수 있어요.'
-            : '✓ 체험 완료';
-        }
+          gameCompletion.textContent = message;
+        } else report(message);
       } catch (error) {
         if (actor !== user) return;
         if (signal.aborted) { report(error.message); return; }

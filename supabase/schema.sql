@@ -144,7 +144,7 @@ begin
     if action = 'admin_login' then
       student := 'Admin';
       person := 'Admin';
-      if char_length(secret) not between 12 and 64 or octet_length(secret) > 72 then
+      if char_length(secret) not between 8 and 64 or octet_length(secret) > 72 then
         return jsonb_build_object('error','관리자 비밀번호를 확인하세요.');
       end if;
     elsif student !~ '^[0-9]{3,12}$' or char_length(person) not between 1 and 30 or secret !~ '^[0-9]{4}$' then
