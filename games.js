@@ -8,9 +8,10 @@ const FLIGHT_GOAL = 5;
 
 export const games = [
   ['typing','⌨','타자 연습',`한 쪽(${TYPING_ROWS}줄)을 정확도 ${TYPING_PASS}% 이상으로 입력`,'#e8e9ff'],
+  ['quiz','AI','AI 용어 퀴즈',`${QUIZ_TOTAL}문제 중 ${QUIZ_PASS}문제 이상 정답`,'#e4f4de'],
+  ['portfolio','▣','문정동 포트폴리오','포트폴리오 하나 이상에 별점과 한 줄 피드백 남기기','#fff6d6'],
   ['flight','▲','플래피 비행',`하트 3개로 시작해 장애물 ${FLIGHT_GOAL}개 통과 · 하늘의 하트를 먹으면 +1`,'#fff0bd'],
   ['chance','◇','문산의 하루',`${SCHOOL_STAGES}번 선택 후 체력·준비·관계 중 두 항목 ${SCHOOL_TARGET}점 이상`,'#ffeadb'],
-  ['quiz','AI','AI 용어 퀴즈',`${QUIZ_TOTAL}문제 중 ${QUIZ_PASS}문제 이상 정답`,'#e4f4de'],
   ['stats','∑','통계 시뮬레이션',`포커 ${POKER_GOAL.toLocaleString('ko-KR')}패, 주사위 ${DICE_GOAL}회, 로또 1등 중 하나`,'#f1e6ff'],
   ['omok','◐','1:1 오목','한 PC 또는 온라인에서 한 판 완료','#dcf1ef'],
   ['tetris','▦','블록 드롭',`가로줄을 채워 블록 ${TETRIS_GOAL}줄 지우기`,'#e1ecff'],
