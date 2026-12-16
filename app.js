@@ -1,6 +1,7 @@
 import {client,connectionHint,request,watchRoom} from './db.js';
 import {games,launchGame} from './games.js';
 import {omok} from './omok.js';
+import {hex} from './hex.js';
 import {renderAdmin} from './admin.js';
 import {button,element,recordNames,scoreText} from './ui.js';
 import {passportCard,passportDesk,rewardText,REQUIRED} from './passport.js';
@@ -303,6 +304,7 @@ for (const [id,icon,title,goal,color] of games) {
     }
     const context = {body,signal,save,api,watchRoom,currentUser:() => user,report,live:Boolean(client),complete};
     if (id === 'omok') omok(context);
+    else if (id === 'hex') hex(context);
     else launchGame(id,context);
   },'game-card');
   card.dataset.game = id;
