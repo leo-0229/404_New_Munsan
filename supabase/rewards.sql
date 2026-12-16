@@ -48,7 +48,7 @@ end $patch$;
 -- 계정별 체험 완료 (로그아웃해도 유지)
 create table if not exists booth.progress (
   account_id uuid not null references booth.accounts on delete cascade,
-  game_id text not null check (game_id in ('typing','flight','chance','quiz','stats','omok')),
+  game_id text not null check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex')),
   completed_at timestamptz not null default now(),
   primary key (account_id, game_id)
 );
@@ -131,7 +131,7 @@ declare
 begin
   visitor := booth.session_account(token);
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
-  if game_id is null or game_id not in ('typing','flight','chance','quiz','stats','omok') then
+  if game_id is null or game_id not in ('typing','flight','chance','quiz','stats','omok','tetris','hex') then
     return jsonb_build_object('error','알 수 없는 체험입니다.');
   end if;
   insert into booth.experience_completions (session_key, game_id)

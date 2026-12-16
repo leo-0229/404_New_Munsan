@@ -1,7 +1,7 @@
 import {button,element} from './ui.js';
 
 export const AVATARS = ['🐱','🐶','🐰','🦊','🐻','🐼','🐸','🐧','🦉','🐯','🐨','🐹'];
-export const STAMPS = [['typing','타자'],['flight','비행'],['chance','하루'],['quiz','AI'],['stats','통계'],['omok','오목']];
+export const STAMPS = [['typing','타자'],['flight','비행'],['chance','하루'],['quiz','AI'],['stats','통계'],['omok','오목'],['tetris','블록'],['hex','헥스']];
 export const REQUIRED = 5;
 
 const today = () => new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});

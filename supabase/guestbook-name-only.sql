@@ -21,7 +21,7 @@ insert into booth.experience_completions (session_key, game_id)
   on conflict do nothing;
 delete from booth.experience_completions where game_id = 'reversi';
 alter table booth.experience_completions add constraint experience_completions_game_id_check
-  check (game_id in ('typing','flight','chance','quiz','stats','omok'));
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex'));
 alter table booth.experience_completions enable row level security;
 
 create or replace function public.booth_experience_complete(token text, game_id text)
@@ -38,7 +38,7 @@ begin
   if session_status ? 'error' then
     return session_status;
   end if;
-  if game_id is null or game_id not in ('typing','flight','chance','quiz','stats','omok') then
+  if game_id is null or game_id not in ('typing','flight','chance','quiz','stats','omok','tetris','hex') then
     return jsonb_build_object('error', '알 수 없는 체험입니다.');
   end if;
 

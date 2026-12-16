@@ -29,14 +29,14 @@ export async function request(action, args, user) {
     board:['booth_rank',{game:args?.game,size:args?.size ?? 10}],
     desk:['booth_desk',{token,action:args?.action,args:args?.args ?? {}}]
   };
-  const omok = action.startsWith('omok_');
-  const [name,params] = omok
-    ? ['booth_omok',{action:action.slice(5),args:args ?? {},token}]
+  const room = /^(omok|hex)_/.exec(action)?.[1];
+  const [name,params] = room
+    ? ['booth_'+room,{action:action.slice(room.length+1),args:args ?? {},token}]
     : calls[action] ?? ['booth_api',{action,args:args ?? {},token}];
   const {data,error} = await client.rpc(name,params);
   if (error) {
-    if (omok && error.code === 'PGRST202') {
-      throw new Error('운영자가 오목 SQL을 적용하면 온라인 대전을 사용할 수 있어요.');
+    if (room && error.code === 'PGRST202') {
+      throw new Error(`운영자가 ${room === 'hex' ? '헥스 SQL(hex.sql)' : '오목 SQL'}을 적용하면 온라인 대전을 사용할 수 있어요.`);
     }
     if (calls[action] && error.code === 'PGRST202') {
       throw new Error('운영자가 최신 SQL(rewards.sql)을 적용하면 사용할 수 있어요.');

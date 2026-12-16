@@ -179,7 +179,7 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .passport-photo{display:grid;place-items:center;aspect-ratio:3/4;background:#dfe8f5;border:1px solid #8d9cc0;border-radius:6px;font-size:3.2rem}
 .passport-fields{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;align-content:start}
 .passport-fields dt{color:#7a6b4c;font-size:.74rem;font-weight:700;align-self:end}.passport-fields dd{margin:0;font-weight:800;overflow-wrap:anywhere}
-.passport-stamps{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;padding:8px 12px;border-top:1px dashed #c9b88f}
+.passport-stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px 12px;border-top:1px dashed #c9b88f}
 .passport-stamps span{display:grid;place-items:center;aspect-ratio:1;border:2px dashed #cdbf9c;border-radius:50%;font-size:.7rem;font-weight:800;color:#b9ab88}
 .passport-stamps span.stamped{border:2px solid #c2283f;color:#c2283f;transform:rotate(-12deg);background:#c2283f12;animation:stamp-in .35s cubic-bezier(.3,1.6,.5,1)}
 @keyframes stamp-in{from{transform:scale(1.8) rotate(-12deg);opacity:0}}
@@ -225,3 +225,34 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:.72rem;font-weight:800;background:#eef0ff;color:var(--blue)}.desk-badge.warn{background:#fff1f3;color:#a3243e}
 .desk-records h3{margin:14px 0 6px}
 @media(max-width:680px){.desk-user{grid-template-columns:auto 1fr}.desk-user .row{grid-column:1/-1;justify-content:flex-start}}
+
+/* 블록 드롭 */
+.tetris-layout{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:20px;align-items:start;max-width:620px;margin:auto}
+.tetris-well{position:relative;width:min(100%,330px,calc((94dvh - 260px)*10/18));min-width:150px;margin:auto}
+.tetris-well canvas{width:100%;border-radius:12px;background:#111219}
+.tetris-overlay{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:16px;text-align:center;color:#f6f4ff;background:#101116cf;border-radius:12px}
+.tetris-overlay[hidden]{display:none}.tetris-overlay strong{font-size:1.7rem;letter-spacing:-.04em}.tetris-overlay p{margin:0;color:#c9cbd8;font-size:.85rem}
+.tetris-touch{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(100%,330px);margin:10px auto 0}
+.tetris-touch button{min-height:46px;font-size:1.25rem;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.tetris-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:12px;background:#f1f3fa;border:1px solid var(--line);border-radius:9px}
+.tetris-stats div:first-child{grid-column:1/-1}.tetris-stats dt{font-size:.75rem;color:var(--muted)}
+.tetris-stats dd{margin:2px 0 0;font:700 1.2rem var(--mono)}.tetris-stats div:first-child dd{color:var(--blue);font-size:1.7rem}
+.tetris-side canvas.tetris-next{width:96px;border-radius:9px;margin:6px 0 0}.tetris-keys{font-size:.78rem;line-height:1.6}
+@media(max-width:680px){.tetris-layout{grid-template-columns:minmax(0,1fr) 96px;gap:10px}.tetris-keys{display:none}.tetris-stats{grid-template-columns:1fr;padding:8px}.tetris-side canvas.tetris-next{width:64px}}
+
+/* 헥스 */
+.hex-board{display:block;width:min(100%,680px,calc((94dvh - 230px)*1.62));height:auto;margin:auto;overflow:visible}
+.hex-edge{fill:none;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+.hex-edge[data-side="1"]{stroke:#d63c3c}.hex-edge[data-side="2"]{stroke:#2f5fd8}
+.hex-cell{fill:#f3e6c8;stroke:#7a6440;stroke-width:1.2;cursor:pointer;outline:none}
+.hex-cell[aria-disabled="true"]{cursor:default}
+.hex-cell[aria-disabled="false"][data-stone="0"]:hover{fill:#ffefc0}
+.hex-cell:focus-visible{stroke:var(--ink);stroke-width:3}
+.hex-cell[data-stone="1"]{fill:#e0473f}.hex-cell[data-stone="2"]{fill:#3a67de}
+.hex-cell[data-win][data-stone="1"]{fill:#ff7a5c;stroke:#7d1010;stroke-width:2.4}
+.hex-cell[data-win][data-stone="2"]{fill:#6f97ff;stroke:#0d2a7a;stroke-width:2.4}
+.hex-last{fill:#fffefa;stroke:#182138;stroke-width:1.2;pointer-events:none}
+.hex-legend{display:flex;gap:14px;justify-content:center;font-size:.85rem;font-weight:700}
+.hex-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.hex-legend [data-side="1"]{color:#b52c26}.hex-legend [data-side="1"]::before{background:#e0473f}
+.hex-legend [data-side="2"]{color:#2a4fb5}.hex-legend [data-side="2"]::before{background:#3a67de}
