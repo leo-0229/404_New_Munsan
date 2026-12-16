@@ -1,8 +1,8 @@
 import {button,element} from './ui.js';
 
 export const AVATARS = ['🐱','🐶','🐰','🦊','🐻','🐼','🐸','🐧','🦉','🐯','🐨','🐹'];
-export const STAMPS = [['typing','타자'],['quiz','AI'],['portfolio','포폴'],['flight','비행'],['chance','하루'],['stats','통계'],['omok','오목'],['tetris','블록'],['hex','헥스']];
-export const REQUIRED = 5;
+export const STAMPS = [['typing','타자'],['quiz','AI'],['portfolio','포폴'],['flight','비행'],['chance','하루'],['stats','통계'],['omok','오목'],['tetris','블록'],['hex','헥스'],['binary','이진']];
+export const REQUIRED = 6;
 // 필수 이수 체험: 이 세 개를 포함해 서로 다른 체험 REQUIRED개를 완료해야 이수입니다.
 export const MANDATORY = [['typing','타자 연습'],['quiz','AI 용어 퀴즈'],['portfolio','문정동 포트폴리오']];
 export const isMandatory = id => MANDATORY.some(([key]) => key === id);

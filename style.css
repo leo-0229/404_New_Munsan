@@ -278,3 +278,23 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .portfolio-viewer-head{justify-content:space-between;margin-bottom:8px}
 .portfolio-viewer iframe{width:100%;aspect-ratio:16/10;border:0;border-radius:6px;background:#fff}
 .portfolio-comments summary{cursor:pointer;font-weight:700;color:var(--blue)}
+
+/* 비트 러시 */
+.binary{max-width:640px;margin:auto}
+.binary-learn code{font:700 1.05em var(--mono);background:#eef0ff;padding:1px 6px;border-radius:4px;color:var(--blue)}
+.binary-example,.binary-bits{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.binary-example span{display:grid;justify-items:center;gap:3px}
+.binary-example small,.binary-bit small{font:700 .72rem var(--mono);color:var(--muted)}
+.binary-example b{display:grid;place-items:center;width:100%;aspect-ratio:1;max-width:52px;border:1px solid var(--line);border-radius:8px;font:700 1.3rem var(--mono);background:#fff;color:#9aa1b4}
+.binary-example b.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.binary-formula{font-size:1.05rem}
+.binary-hud{justify-content:space-between;font:700 .95rem var(--mono)}
+.binary-target{text-align:center;margin:4px 0;font-size:1rem;color:var(--muted)}
+.binary-target b{display:block;font:700 3.2rem var(--mono);color:var(--ink);line-height:1.1}
+.binary-bit{display:grid;justify-items:center;gap:4px;padding:8px 0;border-radius:10px;background:#fff}
+.binary-bit b{font:700 1.8rem var(--mono);color:#9aa1b4}
+.binary-bit.on{background:var(--blue);border-color:var(--blue)}.binary-bit.on b,.binary-bit.on small{color:#fff}
+.binary-bit.should:not(.on){outline:3px dashed #c2283f;outline-offset:-3px}
+.binary-bit.on:not(.should).reveal{opacity:.6}
+.binary-keys{font-size:.78rem;text-align:center;margin:0}
+@media(max-width:520px){.binary-bits,.binary-example{gap:3px}.binary-bit b{font-size:1.3rem}.binary-target b{font-size:2.6rem}}

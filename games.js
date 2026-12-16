@@ -3,6 +3,7 @@ import {typing,TYPING_PASS,TYPING_ROWS} from './typing.js';
 import {stats,POKER_GOAL,DICE_GOAL} from './statistics.js';
 import {quiz,QUIZ_TOTAL,QUIZ_PASS} from './ai-quiz.js';
 import {tetris,TETRIS_GOAL} from './tetris.js';
+import {binary,BINARY_ROUNDS,BINARY_PASS} from './binary.js';
 
 const FLIGHT_GOAL = 5;
 
@@ -15,7 +16,8 @@ export const games = [
   ['stats','∑','통계 시뮬레이션',`포커 ${POKER_GOAL.toLocaleString('ko-KR')}패, 주사위 ${DICE_GOAL}회, 로또 1등 중 하나`,'#f1e6ff'],
   ['omok','◐','1:1 오목','한 PC 또는 온라인에서 한 판 완료','#dcf1ef'],
   ['tetris','▦','블록 드롭',`가로줄을 채워 블록 ${TETRIS_GOAL}줄 지우기`,'#e1ecff'],
-  ['hex','⬢','1:1 헥스','한 PC 또는 온라인에서 한 판 완료','#ffe3e0']
+  ['hex','⬢','1:1 헥스','한 PC 또는 온라인에서 한 판 완료','#ffe3e0'],
+  ['binary','01','비트 러시',`이진수 변환 ${BINARY_ROUNDS}문제 · ${BINARY_PASS.toLocaleString('ko-KR')}점 이상 (빠르고 정확할수록 고득점)`,'#e0f5ff']
 ];
 
 const WIDTH = 440;
@@ -185,7 +187,7 @@ function flight({body,save,signal,complete}) {
   draw();
 }
 
-const implementations = {typing,flight,chance:schoolDay,quiz,stats,tetris};
+const implementations = {typing,flight,chance:schoolDay,quiz,stats,tetris,binary};
 export function launchGame(id,context) {
   implementations[id](context);
 }
