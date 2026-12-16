@@ -1,6 +1,6 @@
 -- 온라인 헥스 + 새 체험(블록 드롭 'tetris', 헥스 'hex') 등록
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
--- 여러 번 실행해도 안전합니다. omok.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
+-- 여러 번 실행해도 안전합니다. (스왑 규칙이 추가되었으니 이미 실행했어도 한 번 더 실행해 주세요.) omok.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
 
 -- 1) 체험 목록에 tetris, hex 추가
@@ -113,6 +113,8 @@ declare
   next_board integer[];
   next_turn integer;
   won integer;
+  swap_row integer;
+  swap_col integer;
 begin
   access_status := public.booth_api('ping', '{}'::jsonb, token);
   if access_status ? 'error' then return access_status; end if;
@@ -175,7 +177,7 @@ begin
         where r.id = room.id returning * into room;
       update public.booth_room_events set revision = room.revision where id = room.id;
     end if;
-  elsif action in ('get','move','leave') then
+  elsif action in ('get','move','swap','leave') then
     select r.* into room from booth.hex_rooms r
       where r.id = (args->>'id')::uuid and session_hash in (r.host_key,r.guest_key)
       for update;
@@ -185,6 +187,22 @@ begin
     if action = 'leave' and not room.closed then
       update booth.hex_rooms r set closed = true,revision = r.revision+1,updated_at = now()
         where r.id = room.id returning * into room;
+      update public.booth_room_events set revision = room.revision where id = room.id;
+    elsif action = 'swap' then
+      -- 스왑 규칙: 빨강 첫 돌 하나만 있고 파랑 차례일 때, 그 돌을 대각선 대칭 자리의 파랑 돌로 바꿉니다.
+      player_side := case when room.host_key = session_hash then 1 else 2 end;
+      square := array_position(room.board,1);
+      if room.closed or room.guest_key is null or player_side <> 2 or room.turn <> 2
+         or room.revision is distinct from (args->>'revision')::integer
+         or square is null or (select count(*) from unnest(room.board) v where v <> 0) <> 1 then
+        return jsonb_build_object('error','지금은 스왑할 수 없습니다.');
+      end if;
+      swap_row := (square-1) / 11;
+      swap_col := (square-1) % 11;
+      next_board := array_fill(0,array[121]);
+      next_board[swap_col*11+swap_row+1] := 2;
+      update booth.hex_rooms r set board = next_board,turn = 1,winner = 0,last_move = swap_col*11+swap_row+1,
+        revision = r.revision+1,updated_at = now() where r.id = room.id returning * into room;
       update public.booth_room_events set revision = room.revision where id = room.id;
     elsif action = 'move' then
       player_side := case when room.host_key = session_hash then 1 else 2 end;

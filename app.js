@@ -2,9 +2,10 @@ import {client,connectionHint,request,watchRoom} from './db.js';
 import {games,launchGame} from './games.js';
 import {omok} from './omok.js';
 import {hex} from './hex.js';
+import {portfolio} from './portfolio.js';
 import {renderAdmin} from './admin.js';
 import {button,element,recordNames,scoreText} from './ui.js';
-import {passportCard,passportDesk,rewardText,REQUIRED} from './passport.js';
+import {passportCard,passportDesk,rewardText,isMandatory,progressOf,progressText} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const modal = $('#modal');
@@ -88,14 +89,15 @@ async function loadMe() {
 }
 
 function updateProgress() {
-  const count = completedGames.size;
+  const progress = progressOf(completedGames);
+  const count = progress.count;
   const treats = rewardText(profile.rewards ?? []);
-  $('#experience-progress').textContent = `체험 완료 ${count}개 / 이수까지 ${REQUIRED}개` + (treats ? ` · 받을 과자: ${treats}` : '')
+  $('#experience-progress').textContent = `체험 완료 ${count}개 · ${progressText(progress)}` + (treats ? ` · 받을 과자: ${treats}` : '')
     + (profile.revisit ? ' · 재방문이라 이수 마이쮸는 없어요 (최고 기록 트윅스는 가능)' : '');
-  $('#guest-progress').textContent = count >= REQUIRED
+  $('#guest-progress').textContent = progress.complete
     ? `체험 ${count}개 완료 · 이수! 방명록을 남길 수 있어요.`
-    : `서로 다른 체험을 ${REQUIRED-count}개 더 완료해 주세요.`;
-  $('#guest-sign').disabled = guestBusy || !user || user.admin || count < REQUIRED;
+    : `체험을 ${progress.left}개 더 완료해 주세요.` + (progress.missing.length ? ` 필수: ${progress.missing.join(', ')}` : '');
+  $('#guest-sign').disabled = guestBusy || !user || user.admin || !progress.complete;
   for (const card of document.querySelectorAll('.game-card')) {
     const done = completedGames.has(card.dataset.game);
     card.querySelector('.game-done').hidden = !done;
@@ -286,11 +288,12 @@ for (const [id,icon,title,goal,color] of games) {
         if (result?.rewards) profile.rewards = result.rewards;
         if (result?.revisit) profile.revisit = true;
         updateProgress();
+        const progress = progressOf(completedGames);
         const message = result?.granted
-          ? `✓ 도장 쾅! 체험 ${REQUIRED}개 이수 · 도장 데스크에서 마이쮸를 받아 가세요.`
-          : completedGames.size >= REQUIRED
-            ? `✓ 도장 쾅! 체험 ${completedGames.size}개 완료 · 이수했어요.` + (result?.revisit ? ' (재방문이라 마이쮸는 없어요)' : '')
-            : `✓ 도장 쾅! 이수까지 ${REQUIRED-completedGames.size}개 남았어요.`;
+          ? '✓ 도장 쾅! 체험 이수 · 도장 데스크에서 마이쮸를 받아 가세요.'
+          : progress.complete
+            ? `✓ 도장 쾅! 체험 ${progress.count}개 완료 · 이수했어요.` + (result?.revisit ? ' (재방문이라 마이쮸는 없어요)' : '')
+            : `✓ 도장 쾅! ${progressText(progress)} 남았어요.`;
         if (!signal.aborted) {
           gameCompletion.hidden = false;
           gameCompletion.textContent = message;
@@ -305,6 +308,7 @@ for (const [id,icon,title,goal,color] of games) {
     const context = {body,signal,save,api,watchRoom,currentUser:() => user,report,live:Boolean(client),complete};
     if (id === 'omok') omok(context);
     else if (id === 'hex') hex(context);
+    else if (id === 'portfolio') portfolio(context);
     else launchGame(id,context);
   },'game-card');
   card.dataset.game = id;
@@ -314,7 +318,9 @@ for (const [id,icon,title,goal,color] of games) {
   const text = element('span');
   const done = element('span','✓ 완료','game-done');
   done.hidden = true;
-  text.append(element('strong',title),element('small',goal),done);
+  const name = element('strong',title);
+  if (isMandatory(id)) name.append(element('em','필수','game-required'));
+  text.append(name,element('small',goal),done);
   const arrow = element('b','↗');
   arrow.setAttribute('aria-hidden','true');
   card.append(glyph,text,arrow);

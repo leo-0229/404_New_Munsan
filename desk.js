@@ -1,6 +1,6 @@
 import {client,connectionHint,request} from './db.js';
 import {button,element} from './ui.js';
-import {rewardText,REQUIRED} from './passport.js';
+import {rewardText,STAMPS} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const STORE = 'booth-desk-session';
@@ -66,7 +66,7 @@ function render() {
   $('#desk-stats').replaceChildren(
     stat('현재 접속',data.online,'최근 75초 안에 움직인 학생'),
     stat('이수 대기 줄',waiting,'과자를 아직 안 받은 사람'),
-    stat('체험 중',data.playing,`${REQUIRED}개 미만 완료`),
+    stat('체험 중',data.playing,'아직 이수 전'),
     stat('가입한 여권',data.accounts)
   );
   $('#desk-items').replaceChildren(...data.items.map(item => {
@@ -109,7 +109,7 @@ function render() {
     const who = element('div',null,'desk-who');
     who.append(element('strong',`${person.student_no} ${person.name}`),
       element('span',rewardText(person.rewards) + (person.revisit ? ' · 재방문' : ''),'desk-treats'),
-      element('small',`체험 ${person.games}/6 · ${person.rewards.map(reward => ({complete:`체험 ${REQUIRED}개 이수`,typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'})[reward.kind]).join(' · ')}`,'muted'));
+      element('small',`체험 ${person.games}/${STAMPS.length} · ${person.rewards.map(reward => ({complete:'체험 이수',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'})[reward.kind]).join(' · ')}`,'muted'));
     const handedAt = person.rewards.map(reward => reward.handed_at).filter(Boolean).sort().at(-1);
     const action = person.pending
       ? button('건넸어요 ✓',() => hand(person,'hand'),'blue')
@@ -153,7 +153,7 @@ function renderUsers() {
     if (person.revisit) name.append(badge('재방문'));
     if (person.disabled) name.append(badge('비활성',true));
     if (person.locked) name.append(badge('PIN 잠김',true));
-    who.append(name,element('small',`체험 ${person.games}/6 · ${rewardText(person.rewards) || '받을 과자 없음'}`,'muted'));
+    who.append(name,element('small',`체험 ${person.games}/${STAMPS.length} · ${rewardText(person.rewards) || '받을 과자 없음'}`,'muted'));
     const actions = element('div',null,'row');
     const act = (label,kind,question,done) => button(label,() => adminAction('account_action',{id:person.id,kind},question,done),'small');
     actions.append(

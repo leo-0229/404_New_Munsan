@@ -46,8 +46,22 @@ export function playHex(state,index) {
   return {board:next,turn:win ? 0 : 3-turn,winner:win ? turn : 0,last:index+1};
 }
 
+// 스왑 규칙: 빨강이 첫 돌을 둔 직후 파랑은 착수 대신 '스왑'을 고를 수 있습니다.
+// 빨강 돌은 대각선 대칭 자리(행↔열)의 파랑 돌로 바뀌고 빨강 차례가 됩니다.
+export function canSwap({board,turn}) {
+  return turn === 2 && board.filter(stone => stone !== 0).length === 1 && board.includes(1);
+}
+export function swapHex(state) {
+  if (!canSwap(state)) return null;
+  const index = state.board.indexOf(1);
+  const mirror = (index%SIZE)*SIZE + Math.floor(index/SIZE);
+  const board = Array(CELLS).fill(0);
+  board[mirror] = 2;
+  return {board,turn:1,winner:0,last:mirror+1,swapped:true};
+}
+
 export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
-  body.innerHTML = '<div class="omok-layout"><div class="stack omok-lobby"><p>빨강은 위·아래, 파랑은 왼쪽·오른쪽 변을 자기 돌로 먼저 이으면 승리합니다. 헥스에는 무승부가 없어요.</p><button class="blue" data-quick>빠른 매칭</button><button data-local>한 PC에서 2인 대전</button><button data-create>방 코드 만들기</button><form><label>방 코드<input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><button>코드로 참가</button></form></div><div data-play class="stack omok-play"></div></div>';
+  body.innerHTML = '<div class="omok-layout"><div class="stack omok-lobby"><p>빨강은 위·아래, 파랑은 왼쪽·오른쪽 변을 자기 돌로 먼저 이으면 승리합니다. 헥스에는 무승부가 없어요. 빨강이 첫 돌을 두면 파랑은 한 번 <b>스왑</b>할 수 있어요. 그 돌을 대각선 대칭 자리의 파랑 돌로 가져오고 빨강 차례가 됩니다.</p><button class="blue" data-quick>빠른 매칭</button><button data-local>한 PC에서 2인 대전</button><button data-create>방 코드 만들기</button><form><label>방 코드<input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><button>코드로 참가</button></form></div><div data-play class="stack omok-play"></div></div>';
   const panel = body.querySelector('[data-play]');
   const lobby = body.querySelector('.omok-lobby');
   const quick = lobby.querySelector('[data-quick]');
@@ -68,7 +82,7 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
   }
   signal.addEventListener('abort',reset,{once:true});
 
-  function buildBoard(onMove) {
+  function buildBoard(onMove,onSwap) {
     const status = document.createElement('p');
     status.setAttribute('role','status');
     // 꼭짓점이 위로 향한 육각형. r: 반지름, w: 폭
@@ -149,7 +163,13 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     const legend = document.createElement('p');
     legend.className = 'hex-legend';
     legend.innerHTML = '<span data-side="1">빨강 · 위↔아래</span><span data-side="2">파랑 · 왼쪽↔오른쪽</span>';
-    panel.replaceChildren(status,svg,legend);
+    const swap = document.createElement('button');
+    swap.type = 'button';
+    swap.className = 'blue';
+    swap.textContent = '스왑하기 (빨강 첫 돌 가져오기)';
+    swap.hidden = true;
+    swap.onclick = () => onSwap();
+    panel.replaceChildren(status,svg,legend,swap);
 
     return state => {
       const {board,turn,winner,last,code,side,ready,closed,mode} = state;
@@ -159,11 +179,13 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
         : '한 PC 대전 · ';
       const phase = closed ? '대전이 종료됐어요.'
         : waiting ? '상대를 기다리고 있어요.'
-        : turn ? `${color(turn)} 차례` : winner ? `${color(winner)} 승리!` : '대전 종료';
+        : canSwap(state) ? '파랑 차례 · 착수하거나 스왑할 수 있어요'
+        : turn ? `${color(turn)} 차례` + (state.swapped || (board.filter(Boolean).length === 1 && board.includes(2)) ? ' · 파랑이 스왑했어요' : '') : winner ? `${color(winner)} 승리!` : '대전 종료';
       status.textContent = note + phase;
       svg.style.display = waiting ? 'none' : '';
       legend.hidden = Boolean(waiting);
       const playable = !closed && !waiting && turn && (!code || turn === side);
+      swap.hidden = !(playable && canSwap(state));
       const path = new Set(winner ? hexPath(board,winner) : []);
       for (const [index,cell] of cells.entries()) {
         const stone = board[index];
@@ -190,6 +212,11 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
       state = next;
       render(state);
       if (!state.turn) complete();
+    },() => {
+      const next = swapHex(state);
+      if (!next) return;
+      state = next;
+      render(state);
     });
     render(state);
   };
@@ -220,6 +247,14 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
       moving = true;
       try {
         sync(await api('hex_move',{id,position:index+1,revision:room.revision},actor));
+      } catch (error) {
+        if (version === generation) { report(error.message); void refresh(); }
+      } finally { moving = false; }
+    },async () => {
+      if (moving || room.closed || !room.ready || room.side !== 2 || !canSwap(room)) return;
+      moving = true;
+      try {
+        sync(await api('hex_swap',{id,revision:room.revision},actor));
       } catch (error) {
         if (version === generation) { report(error.message); void refresh(); }
       } finally { moving = false; }

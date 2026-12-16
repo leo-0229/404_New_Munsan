@@ -41,7 +41,7 @@ const clock = ms => {
 
 export function typing({body,save,signal,complete}) {
   body.innerHTML = `<div class="typing-workspace stack">
-    <div class="row typing-toolbar"><label>연습 글감<select></select></label><button type="button" data-paste>글감 붙여넣기</button></div>
+    <div class="row typing-toolbar"><label>연습 글감<select></select></label></div>
     <div class="typing-board">
       <div class="typing-status">
         <span>정확도 <i class="typing-gauge"><b data-accuracy-bar></b></i> <strong data-accuracy>0%</strong></span>
@@ -55,7 +55,6 @@ export function typing({body,save,signal,complete}) {
     <div class="row"><button data-retry>처음부터</button><button class="blue" data-record disabled>기록 저장</button></div>
   </div>`;
   const select = body.querySelector('select');
-  const paste = body.querySelector('[data-paste]');
   const sheet = body.querySelector('[data-sheet]');
   const status = body.querySelector('[role=status]');
   const retry = body.querySelector('[data-retry]');
@@ -231,7 +230,7 @@ export function typing({body,save,signal,complete}) {
     done = [];
     record.disabled = true;
     if (!lines.length) {
-      sheet.replaceChildren(element('p','아직 등록된 원문이 없어요. 글감 붙여넣기로 원문을 넣어 주세요.','typing-empty'));
+      sheet.replaceChildren(element('p','아직 등록된 원문이 없어요.','typing-empty'));
       rows = [];
       pageLabel.textContent = '—';
       status.textContent = '';
@@ -249,35 +248,6 @@ export function typing({body,save,signal,complete}) {
   sheet.addEventListener('pointerdown',event => {
     if (!event.target.closest('input')) { event.preventDefault(); rows[row]?.input.focus(); }
   });
-  paste.onclick = () => {
-    const current = item();
-    const form = element('form',null,'typing-paste panel');
-    const label = element('label',current.title + ' 원문');
-    const text = document.createElement('textarea');
-    text.rows = 5;
-    text.maxLength = 10000;
-    text.required = true;
-    text.placeholder = '연습할 원문을 줄 단위로 붙여넣으세요.';
-    const submit = element('button','글감 사용','blue');
-    const cancel = element('button','취소');
-    cancel.type = 'button';
-    cancel.onclick = () => { form.remove(); paste.disabled = select.disabled = false; paste.focus(); };
-    label.append(text);
-    const controls = element('div',null,'row');
-    controls.append(submit,cancel);
-    form.append(label,controls);
-    paste.disabled = select.disabled = true;
-    sheet.parentElement.before(form);
-    text.focus();
-    form.onsubmit = event => {
-      event.preventDefault();
-      const supplied = prepare(text.value);
-      if (!supplied.length) { text.focus(); return; }
-      current.lines = supplied;
-      cancel.click();
-      choose();
-    };
-  };
   record.onclick = async () => {
     const attempt = version;
     record.disabled = true;
