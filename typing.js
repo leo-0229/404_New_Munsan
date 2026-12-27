@@ -2,6 +2,8 @@ import {typingLibrary} from './typing-library.js';
 import {element} from './ui.js';
 
 export const TYPING_PASS = 85;
+// 초코바를 받는 타수. supabase/snacks.sql의 goal_speed와 맞춥니다.
+export const TYPING_TREAT = 300;
 export const TYPING_ROWS = 5;
 const WRAP = 40;
 
@@ -182,7 +184,8 @@ export function typing({body,save,signal,complete}) {
     update();
     for (const entry of rows) { entry.input.disabled = true; paint(entry); }
     status.textContent = `끝까지 입력했어요 · ${speed.toLocaleString('ko-KR')}타/분 · 정확도 ${accuracy}%` +
-      (pageAccuracy >= TYPING_PASS ? '' : ` · 마지막 쪽 정확도 ${pageAccuracy}%`);
+      (pageAccuracy >= TYPING_PASS ? '' : ` · 마지막 쪽 정확도 ${pageAccuracy}%`) +
+      (speed >= TYPING_TREAT && accuracy >= TYPING_PASS ? ' · 「기록 저장」을 눌러야 초코바를 받을 수 있어요!' : '');
     record.disabled = !speed;
     record.focus();
   }
@@ -237,7 +240,7 @@ export function typing({body,save,signal,complete}) {
       update();
       return;
     }
-    status.textContent = `첫 글자를 치면 시간이 흐릅니다. 한 줄을 다 치면 Enter로 다음 줄로 넘어가요. 한 쪽을 정확도 ${TYPING_PASS}% 이상으로 마치면 이수!`;
+    status.textContent = `첫 글자를 치면 시간이 흐릅니다. 한 줄을 다 치면 Enter로 다음 줄로 넘어가요. 한 쪽을 정확도 ${TYPING_PASS}% 이상으로 마치면 체험 완료! 끝까지 쳐서 ${TYPING_TREAT}타/분·정확도 ${TYPING_PASS}% 이상이면 초코바 1개!`;
     renderPage();
     update();
   }

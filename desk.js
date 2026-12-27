@@ -54,7 +54,7 @@ async function load() {
   }
 }
 
-const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'};
+const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'};
 // 8초마다 목록을 다시 그려도 고른 맛이 남도록 학생별로 보관합니다.
 const picks = new Map();
 

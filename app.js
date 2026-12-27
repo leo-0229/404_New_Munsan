@@ -264,7 +264,11 @@ async function save(game,score,accuracy) {
   try {
     const result = await api('record',{game,score,accuracy},actor);
     if (user !== actor) return true;
-    if (result?.best) report('부스 최고 기록 달성!');
+    const treats = rewardText(result?.fresh ?? []);
+    if (treats) {
+      report(`${result.best ? '부스 최고 기록 달성!' : '목표 타수 달성!'} 도장 데스크에서 ${treats}를 받아 가세요.`,8000);
+      void loadMe();
+    } else if (result?.best) report('부스 최고 기록 달성!');
     else if (!signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
     return true;
   } catch (error) {
