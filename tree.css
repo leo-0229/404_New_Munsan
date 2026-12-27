@@ -1,0 +1,47 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap');
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#111b3d;color:#fffefa;font-family:"Noto Sans KR",system-ui,sans-serif}
+body.idle{cursor:none}
+#scene{display:block;width:100vw;height:100vh;overflow:visible}
+.ground{fill:#e8edf8}
+.title{font-size:78px;font-weight:900;letter-spacing:-.05em;fill:#fffefa}.title.yellow{fill:#ffda58}
+.count{font-size:64px;font-weight:900;fill:#fffefa}.unit{font-size:32px;font-weight:700}
+.hint{font-size:26px;font-weight:500;fill:#c3cdec}
+.trunk{fill:#6f4630}
+.branch{stroke:#0c2f26;stroke-width:4;stroke-linejoin:round}
+#star{transform:translate(1000px,82px)}
+#star path{fill:#ffda58;stroke:#a87812;stroke-width:3;stroke-linejoin:round}
+#star.shine path{animation:shine 1s ease-in-out 4}
+@keyframes shine{50%{transform:scale(1.45) rotate(12deg)}}
+
+/* 불빛 하나가 다녀간 한 사람 */
+.light{animation:twinkle 3.2s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.35}}
+
+.ornament{opacity:0;transform:scale(.4);transition:opacity .6s,transform .6s cubic-bezier(.3,1.5,.6,1)}
+.ornament.on{opacity:1;transform:none}
+.ornament circle{stroke:#fffefa;stroke-width:3}
+.ornament .face{font-size:31px;text-anchor:middle;dominant-baseline:central}
+.ornament rect{fill:#fffefa}
+.ornament .name{font-weight:900;fill:#182138;text-anchor:middle}
+
+.flake{fill:#fff;animation:fall linear infinite}
+@keyframes fall{from{transform:translateY(-60px)}to{transform:translateY(980px)}}
+
+#welcome{position:fixed;inset:0;margin:auto;width:min(86vw,54vh + 260px);height:fit-content;display:grid;justify-items:center;gap:.6vh;padding:4vh 3vw 5vh;border-radius:28px;background:#fffefa;color:#182138;box-shadow:0 0 0 1vh #ffda58,0 0 0 200vmax #0b1230b3;font-size:3.6vh;font-weight:700;text-align:center;animation:pop .5s cubic-bezier(.3,1.5,.6,1)}
+#welcome-face{font-size:15vh;line-height:1.2}
+#welcome-name{font-size:8.5vh;font-weight:900;line-height:1.2;letter-spacing:-.04em;overflow-wrap:anywhere}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+
+#login{position:fixed;inset:0;margin:auto;width:min(400px,calc(100vw - 32px));height:fit-content;display:grid;gap:14px;padding:26px;border-radius:14px;background:#fffefa;color:#182138;box-shadow:0 0 0 200vmax #0b1230b3}
+#login h1{margin:0;font-size:1.5rem}#login p{margin:0;color:#505970}#login #login-status{color:#b3243a;font-weight:700}#login-status:empty{display:none}
+#login label{display:grid;gap:6px;font-weight:700}
+input,button{font:inherit;padding:10px 13px;border:1px solid #182138;border-radius:7px}
+button{background:#243fce;color:#fff;font-weight:700;cursor:pointer}
+:focus-visible{outline:3px solid #8b9bff;outline-offset:3px}
+#full{position:fixed;right:18px;top:18px;background:#fffefa;color:#182138}
+body.idle #full{opacity:0}
+#notice{position:fixed;left:18px;bottom:12px;margin:0;color:#505970;font-weight:700}
+@media(prefers-reduced-motion:reduce){.light,.flake,#star.shine path,#welcome{animation:none}.ornament{transition:none}}

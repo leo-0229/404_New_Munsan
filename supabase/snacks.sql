@@ -1,4 +1,4 @@
--- 간식 재고(맛별) + 단계별 간식 + 직접 지급 기록(선생님·특별 간식)
+-- 간식 재고(맛별) + 이수 간식 + 직접 지급 기록(선생님·특별 간식)
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql, hex.sql, portfolio.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
 -- 여러 번 실행해도 안전합니다. 재고 수량은 처음 실행할 때만 넣습니다. rewards.sql이나 portfolio.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
@@ -10,10 +10,10 @@ insert into booth.reward_items (item, label, stock) values ('choco','초코바',
 update booth.rewards set item = 'choco' where item = 'twix';
 delete from booth.reward_items where item = 'twix';
 
--- start(체험 3개) → 마이쮸 1, complete(이수) → 마이쮸 2, complete_choco(이수) → 초코바 1, *_best(부스 최고 기록) → 초코바 1
+-- complete(이수), typing_goal(타자 목표 타수), *_best(부스 최고 기록). start, complete_choco는 예전 규칙으로 쌓인 기록을 위해 남겨 둡니다.
 alter table booth.rewards drop constraint if exists rewards_kind_check;
 alter table booth.rewards add constraint rewards_kind_check
-  check (kind in ('start','complete','complete_choco','typing_best','flight_best'));
+  check (kind in ('start','complete','complete_choco','typing_goal','typing_best','flight_best'));
 
 -- 2) 실제 재고. special은 자동으로 주지 않고 직접 지급으로만 나갑니다.
 create table if not exists booth.snacks (
@@ -80,17 +80,17 @@ begin
 end $$;
 revoke all on function booth.grant_reward(uuid,text,text,integer) from public, anon, authenticated;
 
--- 지금까지의 체험으로 받을 수 있는 간식을 채우고, 이번에 새로 생긴 것만 돌려줍니다.
+-- 이수(필수 3개 포함 서로 다른 체험 6개 이상)하면 한 사람에 간식 1개. 마이쮸가 다 나가면 초코바로 줍니다.
+-- 예전 규칙(체험 3개·이수 간식)으로 이미 받은 사람에게는 또 주지 않습니다. 이번에 새로 생긴 것만 돌려줍니다.
 create or replace function booth.settle_rewards(person uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   fresh text[] := '{}';
 begin
-  if (select count(*) from booth.progress p where p.account_id = person) >= 3
-     and booth.grant_reward(person,'start','maichew',1) then fresh := fresh || 'start'::text; end if;
-  if booth.is_complete(person) then
-    if booth.grant_reward(person,'complete','maichew',2) then fresh := fresh || 'complete'::text; end if;
-    if booth.grant_reward(person,'complete_choco','choco',1) then fresh := fresh || 'complete_choco'::text; end if;
+  if booth.is_complete(person) and not exists (select 1 from booth.rewards r
+       where r.account_id = person and r.kind in ('start','complete','complete_choco'))
+     and (booth.grant_reward(person,'complete','maichew',1) or booth.grant_reward(person,'complete','choco',1)) then
+    fresh := fresh || 'complete'::text;
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('kind',r.kind,'item',r.item,'label',i.label,'quantity',r.quantity) order by r.kind)
     from booth.rewards r join booth.reward_items i on i.item = r.item
@@ -134,15 +134,47 @@ begin
     'avatar',visitor.avatar,'revisit',visitor.revisit,'created_at',visitor.created_at);
 end $$;
 
--- 부스 최고 기록 보상을 트윅스에서 초코바(트윅스/킷캣 중 선택)로 바꿉니다.
-do $patch$
+-- 기록 간식(초코바). 이수 간식과 별개이고, 같은 이유로는 계정당 한 번입니다. (rewards.sql의 함수를 대신합니다.)
+--   typing_goal: 타자 goal_speed타 이상 → 1개 / typing_best, flight_best: 부스 최고 기록 경신 → best_amount개
+-- 기록이 없는 초반에 낮은 점수로 받아 가지 않도록, 최고 기록도 타자 goal_speed타·비행 flight_floor개는 넘어야 합니다.
+-- goal_speed를 바꾸면 typing.js의 TYPING_TREAT도, best_amount를 바꾸면 rank.html과 README의 안내도 같이 바꿔 주세요.
+create or replace function public.booth_record(token text, game text, score integer, accuracy integer default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  definition text := pg_get_functiondef('public.booth_record(text,text,integer,integer)'::regprocedure);
+  goal_speed constant integer := 300;
+  flight_floor constant integer := 10;
+  best_amount constant integer := 3;
+  visitor booth.accounts;
+  previous integer;
+  saved jsonb;
+  best boolean;
+  worthy boolean;
+  fresh text[] := '{}';
 begin
-  if position('''twix''' in definition) > 0 then
-    execute replace(definition,'''twix''','''choco''');
+  visitor := booth.session_account(token);
+  if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
+  perform pg_advisory_xact_lock(hashtext('booth-best:' || coalesce(game,'')));
+  select max(r.score) into previous from booth.records r join booth.accounts a on a.id = r.account_id
+    where r.game = booth_record.game and not a.disabled and not a.admin;
+  saved := public.booth_api('record',jsonb_build_object('game',game,'score',score,'accuracy',accuracy),token);
+  if saved ? 'error' then return saved; end if;
+  best := not visitor.admin and game in ('typing','flight') and score > coalesce(previous,0)
+    and (game = 'flight' or coalesce(accuracy,0) >= 85);
+  worthy := not visitor.admin and ((game = 'typing' and score >= goal_speed and coalesce(accuracy,0) >= 85)
+    or (game = 'flight' and score >= flight_floor));
+  if worthy and game = 'typing' and booth.grant_reward(visitor.id,'typing_goal','choco',1) then
+    fresh := fresh || 'typing_goal'::text;
   end if;
-end $patch$;
+  if worthy and best and booth.grant_reward(visitor.id,game || '_best','choco',best_amount) then
+    fresh := fresh || (game || '_best');
+  end if;
+  return jsonb_build_object('best',best,'granted',cardinality(fresh) > 0,'previous',previous,
+    'fresh',coalesce((select jsonb_agg(jsonb_build_object('kind',r.kind,'item',r.item,'label',i.label,'quantity',r.quantity) order by r.kind)
+      from booth.rewards r join booth.reward_items i on i.item = r.item
+      where r.account_id = visitor.id and r.kind = any(fresh)),'[]'::jsonb));
+end $$;
+revoke all on function public.booth_record(text,text,integer,integer) from public, anon, authenticated;
+grant execute on function public.booth_record(text,text,integer,integer) to anon;
 
 -- 4) 도장 데스크: 맛을 골라 건네기, 직접 지급, 남은 수 맞추기
 create or replace function public.booth_desk(token text, action text, args jsonb default '{}')
@@ -239,6 +271,12 @@ begin
     return coalesce((select jsonb_agg(x order by x.created_at desc) from (
       select h.id,h.item,s.label,h.quantity,h.source,h.recipient,h.note,h.created_at
       from booth.handouts h join booth.snacks s on s.item = h.item) x),'[]'::jsonb);
+  elsif action = 'guests' then
+    -- 방명록 트리(tree.html)용: 이름과 여권 동물만, 여러 번 남긴 학생은 한 번만 보냅니다.
+    return coalesce((select jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'avatar',a.avatar) order by g.created_at, g.id)
+      from (select distinct on (coalesce(b.account_id,b.id)) b.* from booth.guestbook b
+        order by coalesce(b.account_id,b.id), b.created_at, b.id) g
+      left join booth.accounts a on a.id = g.account_id),'[]'::jsonb);
   elsif action = 'users' then
     return coalesce((select jsonb_agg(x order by x.student_no) from (
       select a.id,a.student_no,a.name,a.avatar,a.disabled,a.revisit,a.created_at,
