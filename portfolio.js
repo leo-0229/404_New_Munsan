@@ -25,62 +25,61 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     return;
   }
 
-  // 사이트 안에서 넘겨 보는 카드형 슬라이드
+  // PPT에서 뽑은 슬라이드 그림(폴더/1.png, 2.png …)을 사이트 안에서 넘겨 봅니다. PPT 프로그램이 없어도 열려요.
   function openSlides(item) {
     let index = 0;
+    const last = item.slides.length-1;
+    const src = n => `${item.images}/${n+1}.png`;
     const count = element('span',null,'muted');
-    const page = element('article',null,'pf-slide');
+    const page = document.createElement('img');
+    page.className = 'pf-page';
+    page.width = 1600;
+    page.height = 900;
     page.tabIndex = -1;
-    const dots = element('div',null,'pf-dots');
-    dots.setAttribute('aria-hidden','true');
-    dots.append(...item.slides.map(() => element('i')));
+    const stage = element('div',null,'pf-stage');
+    stage.append(page);
     const back = button('← 이전',() => go(index-1));
     const next = button('다음 →',() => {
-      if (index < item.slides.length-1) { go(index+1); return; }
+      if (index < last) { go(index+1); return; }
+      enlarge(false);
       const form = list.querySelector(`[data-portfolio="${item.id}"] form`);
       form.scrollIntoView({block:'center',behavior:'smooth'});
       form.querySelector('input').focus({preventScroll:true});
     },'blue');
     function go(to) {
-      index = Math.min(item.slides.length-1,Math.max(0,to));
-      const slide = item.slides[index];
-      page.style.setProperty('--pf-color',slide.color);
-      const icon = element('div',slide.icon,'pf-icon');
-      icon.setAttribute('aria-hidden','true');
-      page.replaceChildren(icon,element('h3',slide.title));
-      for (const text of slide.text ?? []) page.append(element('p',text));
-      if (slide.list) {
-        const items = element('ul');
-        for (const [name,text] of slide.list) {
-          const line = element('li');
-          line.append(element('b',name),element('span',text));
-          items.append(line);
-        }
-        page.append(items);
-      }
-      if (slide.answer) {
-        const reveal = button(slide.ask ?? '정답 보기',() => {
-          reveal.replaceWith(element('p',slide.answer,'pf-answer'));
-          page.focus({preventScroll:true});
-        });
-        page.append(reveal);
-      }
+      index = Math.min(last,Math.max(0,to));
+      page.src = src(index);
+      page.alt = `${index+1}번 슬라이드. ${item.slides[index]}`;
+      if (index < last) new Image().src = src(index+1);
       count.textContent = `${index+1} / ${item.slides.length}`;
-      [...dots.children].forEach((dot,i) => dot.classList.toggle('on',i <= index));
       back.disabled = index === 0;
-      next.textContent = index === item.slides.length-1 ? '별점 주러 가기 ↓' : '다음 →';
+      next.textContent = index === last ? '별점 주러 가기 ↓' : '다음 →';
     }
+    // 그림의 왼쪽 1/3을 누르면 이전, 나머지는 다음
+    page.onclick = event => {
+      go(event.offsetX < page.offsetWidth/3 ? index-1 : index+1);
+    };
     const head = element('div',null,'row portfolio-viewer-head');
-    head.append(element('strong',item.title),count,button('닫기',() => { viewer.hidden = true; viewer.replaceChildren(); }));
+    head.append(element('strong',item.title),count);
+    // 화면 가득 보기: 세로로 든 휴대폰에서는 슬라이드를 옆으로 돌려 꽉 채웁니다.
+    const big = button('크게 보기',() => enlarge(!viewer.classList.contains('big')));
+    function enlarge(on) {
+      viewer.classList.toggle('big',on);
+      big.textContent = on ? '작게 보기' : '크게 보기';
+      page.focus({preventScroll:true});
+    }
+    head.append(big,button('닫기',() => { enlarge(false); viewer.hidden = true; viewer.replaceChildren(); }));
     const controls = element('div',null,'row pf-controls');
-    controls.append(back,dots,next);
-    viewer.replaceChildren(head,page,controls);
+    controls.append(back,next);
+    viewer.replaceChildren(head,stage,controls);
     viewer.onkeydown = event => {
       if (event.key === 'ArrowRight') go(index+1);
       else if (event.key === 'ArrowLeft') go(index-1);
+      else if (event.key === 'Escape' && viewer.classList.contains('big')) enlarge(false);
       else return;
       event.preventDefault();
     };
+    enlarge(false);
     go(0);
     viewer.hidden = false;
     page.focus({preventScroll:true});
@@ -121,7 +120,7 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     const links = element('div',null,'row');
     links.append(button('슬라이드 보기',() => open(item),'blue'));
     if (item.file) {
-      const download = element('a','파일 받기','button');
+      const download = element('a',/\.pptx$/i.test(item.file) ? 'PPT 받기' : '파일 받기','button');
       download.href = item.file;
       download.download = '';
       links.append(download);
