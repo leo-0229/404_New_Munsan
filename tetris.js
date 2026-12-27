@@ -244,7 +244,7 @@ export function tetris({body,signal,complete}) {
     event.preventDefault();
     if (event.repeat && (action === 'rotate' || action === 'drop')) return;
     act(action);
-  });
+  },{signal}); // body는 창을 닫아도 남아 있어 직접 정리해야 합니다.
   playButton.onclick = () => { if (mode === 'paused') togglePause(); else start(); };
   pauseButton.onclick = togglePause;
 

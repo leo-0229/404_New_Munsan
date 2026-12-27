@@ -179,7 +179,7 @@ function flight({body,save,signal,complete}) {
     if (event.code !== 'Space' || event.target.closest('button,input')) return;
     event.preventDefault();
     if (!event.repeat) jump();
-  });
+  },{signal}); // body는 창을 닫아도 남아 있어 직접 정리해야 합니다.
   record.onclick = async () => {
     const attempt = version;
     record.disabled = true;

@@ -1,6 +1,7 @@
 // 10초 맞추기: 시계를 보지 않고 10초에 멈추는 게임. 랭킹에도 체험 완료에도 넣지 않습니다.
 const GOAL = 1000;       // 1/100초 단위
 const IGNORE = 300;      // 시작하자마자 두 번 눌린 것은 무시(ms)
+const HOLD = 700;        // 멈춘 직후 또 눌려서 결과가 사라지는 것을 막는 시간(ms)
 const LIMIT = 60000;     // 멈추지 않으면 자동으로 끝내는 시간(ms)
 const KEEP = 5;
 
@@ -27,7 +28,7 @@ export function ten({body,signal}) {
   const time = $('[data-time]');
   const status = $('[data-status]');
   const tries = [];
-  let startedAt = null, limit = 0, best = null;
+  let startedAt = null, stoppedAt = -HOLD, limit = 0, best = null;
 
   function idle() {
     clearTimeout(limit);
@@ -36,6 +37,7 @@ export function ten({body,signal}) {
     press.classList.remove('running');
   }
   function start(now) {
+    if (now - stoppedAt < HOLD) return;
     startedAt = now;
     time.textContent = '?';
     status.textContent = '속으로 세는 중…';
@@ -50,6 +52,7 @@ export function ten({body,signal}) {
     const spent = now - startedAt;
     if (spent < IGNORE) return;
     idle();
+    stoppedAt = now;
     const value = Math.round(spent / 10);
     const gap = Math.abs(value - GOAL);
     time.textContent = show(value);

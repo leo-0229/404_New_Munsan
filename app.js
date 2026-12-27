@@ -16,6 +16,9 @@ let user;
 let toastTimer;
 let lastActivity = Date.now();
 let signingOut = false;
+let idleWarned = false;
+const IDLE_LIMIT = 7*60*1000;
+const IDLE_WARN = 6*60*1000;
 let guestBusy = false;
 const completedGames = new Set();
 let profile = {};
@@ -23,11 +26,11 @@ const pendingGames = new Set();
 const gameGoal = $('#game-goal');
 const gameCompletion = $('#game-completion');
 
-function report(message) {
+function report(message,stay = 4500) {
   clearTimeout(toastTimer);
   (modal.open ? modal : document.body).append(toast);
   toast.textContent = message;
-  toastTimer = setTimeout(() => { toast.textContent = ''; },4500);
+  toastTimer = setTimeout(() => { toast.textContent = ''; },stay);
 }
 
 function closeModal() {
@@ -136,7 +139,10 @@ async function signOut() {
 }
 
 for (const event of ['pointerdown','keydown','input']) {
-  window.addEventListener(event, () => { lastActivity = Date.now(); },{passive:true});
+  window.addEventListener(event, () => {
+    lastActivity = Date.now();
+    if (idleWarned) { idleWarned = false; toast.textContent = ''; }
+  },{passive:true});
 }
 
 function openLogin(admin=false,onSuccess) {
@@ -236,11 +242,16 @@ $('#online').onclick = () => {
   void refreshOnline();
 };
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && user && Date.now() - lastActivity >= 7*60*1000) void signOut();
+  if (!document.hidden && user && Date.now() - lastActivity >= IDLE_LIMIT) void signOut();
 });
 setInterval(() => {
-  if (user && Date.now() - lastActivity >= 7*60*1000) void signOut();
-  else void refreshOnline();
+  const idle = Date.now() - lastActivity;
+  if (user && idle >= IDLE_LIMIT) { idleWarned = false; void signOut(); return; }
+  if (user && idle >= IDLE_WARN) {
+    idleWarned = true;
+    report('조작이 없어 곧 자동으로 로그아웃돼요. 계속하려면 화면을 누르거나 아무 키나 치세요.',21000);
+  }
+  void refreshOnline();
 },20000);
 
 async function save(game,score,accuracy) {
