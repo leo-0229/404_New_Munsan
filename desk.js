@@ -1,6 +1,6 @@
 import {client,connectionHint,request} from './db.js';
 import {button,element} from './ui.js';
-import {rewardText,STAMPS} from './passport.js';
+import {pendingRewards,rewardText,STAMPS} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const STORE = 'booth-desk-session';
@@ -54,6 +54,42 @@ async function load() {
   }
 }
 
+const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'};
+// 8초마다 목록을 다시 그려도 고른 맛이 남도록 학생별로 보관합니다.
+const picks = new Map();
+
+function owedOf(person) {
+  const owed = {};
+  for (const reward of pendingRewards(person.rewards)) owed[reward.item] = (owed[reward.item] ?? 0) + reward.quantity;
+  for (const grp of Object.keys(owed)) {
+    owed[grp] = Math.min(owed[grp],data.snacks.filter(snack => snack.grp === grp).reduce((sum,snack) => sum + Math.max(0,snack.left),0));
+  }
+  return owed;
+}
+
+// 줄 선 학생이 고른 맛. 정해진 개수를 넘겨 누르면 먼저 고른 것부터 빠집니다.
+function picker(person) {
+  const box = element('div',null,'desk-picks');
+  const chosen = picks.get(person.id) ?? {};
+  for (const [grp,count] of Object.entries(owedOf(person))) {
+    const list = (chosen[grp] ?? []).slice(-count || Infinity);
+    const row = element('div',null,'row');
+    row.append(element('small',`${data.groups.find(group => group.grp === grp).label} ${list.length}/${count}`,list.length === count ? 'done' : ''));
+    for (const snack of data.snacks.filter(snack => snack.grp === grp)) {
+      const mine = list.filter(item => item === snack.item).length;
+      const chip = button(snack.label.replace('마이쮸 ','') + (mine > 1 ? ` ×${mine}` : ''),() => {
+        picks.set(person.id,{...chosen,[grp]:[...list,snack.item].slice(-count)});
+        render();
+      },'small');
+      chip.setAttribute('aria-pressed',String(mine > 0));
+      chip.disabled = snack.left <= mine;
+      row.append(chip);
+    }
+    box.append(row);
+  }
+  return box;
+}
+
 function stat(label,value,note) {
   const box = element('div',null,'desk-stat');
   box.append(element('span',label),element('strong',value.toLocaleString('ko-KR')));
@@ -62,30 +98,37 @@ function stat(label,value,note) {
 }
 
 function render() {
+  if (!data.snacks) {
+    $('#desk-notice').hidden = false;
+    $('#desk-notice').textContent = 'Supabase SQL Editor에서 간식 SQL(snacks.sql)을 실행하면 도장 데스크를 쓸 수 있어요.';
+    return;
+  }
+  $('#desk-notice').hidden = true;
   const waiting = data.people.filter(person => person.pending).length;
   $('#desk-stats').replaceChildren(
     stat('현재 접속',data.online,'최근 75초 안에 움직인 학생'),
-    stat('이수 대기 줄',waiting,'과자를 아직 안 받은 사람'),
-    stat('체험 중',data.playing,'아직 이수 전'),
+    stat('간식 대기 줄',waiting,'간식을 아직 안 받은 사람'),
+    stat('이수 완료',data.completed,`체험 중 ${data.playing.toLocaleString('ko-KR')}명`),
     stat('가입한 여권',data.accounts)
   );
-  $('#desk-items').replaceChildren(...data.items.map(item => {
-    const left = item.stock - item.granted;
-    const box = element('div',null,'desk-item' + (left <= 0 ? ' empty' : left <= item.stock * .1 ? ' low' : ''));
+  $('#desk-groups').replaceChildren(...data.groups.map(group =>
+    element('span',`${group.label} · 줄 선 학생 몫 ${group.owed}개 빼고 ${Math.max(0,group.free)}개 여유`,'desk-badge' + (group.free <= 0 ? ' warn' : ''))));
+  $('#desk-items').replaceChildren(...data.snacks.map(item => {
+    const box = element('div',null,'desk-item' + (item.left <= 0 ? ' empty' : item.left <= item.stock * .1 ? ' low' : ''));
     const head = element('div',null,'row');
-    head.append(element('strong',item.label),element('span',left > 0 ? `남은 재고 ${left}개` : '재고 소진','desk-left'));
+    head.append(element('strong',item.label),element('span',item.left > 0 ? `${item.left}개 남음` : '재고 소진','desk-left'));
     const bar = element('i',null,'desk-bar');
     const fill = element('b');
-    fill.style.width = `${Math.min(100,item.granted / Math.max(1,item.stock) * 100)}%`;
+    fill.style.width = `${Math.min(100,(item.stock-item.left) / Math.max(1,item.stock) * 100)}%`;
     bar.append(fill);
-    const edit = button('재고 수정',async () => {
-      const value = window.prompt(`${item.label} 전체 재고(개)`,String(item.stock));
+    const edit = button('남은 수 맞추기',async () => {
+      const value = window.prompt(`${item.label}: 지금 실제로 남은 개수`,String(item.left));
       if (value == null) return;
-      const stock = Number(value);
-      if (!Number.isInteger(stock) || stock < 0) { report('0 이상의 정수로 입력해 주세요.'); return; }
-      try { await desk('stock',{item:item.item,stock}); await load(); } catch (error) { report(error.message); }
+      const left = Number(value);
+      if (!value.trim() || !Number.isInteger(left) || left < 0) { report('0 이상의 정수로 입력해 주세요.'); return; }
+      try { await desk('count',{item:item.item,left}); await load(); } catch (error) { report(error.message); }
     },'small');
-    box.append(head,bar,element('p',`받을 사람 ${item.granted}개 · 건넨 것 ${item.handed}개 · 전체 ${item.stock}개`),edit);
+    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 직접 지급만' : '')),edit);
     return box;
   }));
   for (const control of document.querySelectorAll('[data-tab]')) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));
@@ -94,12 +137,13 @@ function render() {
   $('#desk-extra').hidden = tab === 'treats';
   if (tab === 'users') { renderUsers(); return; }
   if (tab === 'records') { renderRecords(); return; }
+  if (tab === 'handouts') { renderHandouts(); return; }
   const query = $('#desk-search').value.trim();
   const people = data.people.filter(person =>
     (!onlyPending || person.pending) && (!query || person.student_no.includes(query) || person.name.includes(query)));
   const list = $('#desk-list');
   if (!people.length) {
-    list.replaceChildren(element('li',query ? '찾는 사람이 없어요.' : onlyPending ? '지금은 기다리는 사람이 없어요.' : '아직 과자를 받을 사람이 없어요.','desk-empty'));
+    list.replaceChildren(element('li',query ? '찾는 사람이 없어요.' : onlyPending ? '지금은 기다리는 사람이 없어요.' : '아직 간식을 받을 사람이 없어요.','desk-empty'));
     return;
   }
   list.replaceChildren(...people.map(person => {
@@ -108,8 +152,11 @@ function render() {
     face.setAttribute('aria-hidden','true');
     const who = element('div',null,'desk-who');
     who.append(element('strong',`${person.student_no} ${person.name}`),
-      element('span',rewardText(person.rewards) + (person.revisit ? ' · 재방문' : ''),'desk-treats'),
-      element('small',`체험 ${person.games}/${STAMPS.length} · ${person.rewards.map(reward => ({complete:'체험 이수',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'})[reward.kind]).join(' · ')}`,'muted'));
+      element('span',person.pending ? rewardText(pendingRewards(person.rewards)) : '모두 받음','desk-treats'),
+      element('small',`체험 ${person.games}/${STAMPS.length} · ${(person.pending ? pendingRewards(person.rewards) : person.rewards)
+        .map(reward => reasons[reward.kind]).filter((reason,index,all) => all.indexOf(reason) === index).join(' · ')}`,'muted'));
+    if (person.given.length) who.append(element('small',`건넨 간식: ${rewardText(person.given)}`,'muted'));
+    if (person.pending) who.append(picker(person));
     const handedAt = person.rewards.map(reward => reward.handed_at).filter(Boolean).sort().at(-1);
     const action = person.pending
       ? button('건넸어요 ✓',() => hand(person,'hand'),'blue')
@@ -144,7 +191,7 @@ function renderUsers() {
   const box = $('#desk-extra');
   if (!extra) { box.replaceChildren(element('p','불러오는 중…','muted')); return; }
   const people = extra.filter(matches);
-  box.replaceChildren(element('p',`여권 ${extra.length}명 중 ${people.length}명 표시 · 계정을 지우면 기록과 받을 과자도 함께 지워져요.`,'muted'));
+  box.replaceChildren(element('p',`여권 ${extra.length}명 중 ${people.length}명 표시 · 계정을 지우면 기록과 받을 간식도 함께 지워져요. 이미 건넨 간식 기록은 재고 계산을 위해 남아요.`,'muted'));
   for (const person of people.slice(0,200)) {
     const row = element('article',null,'panel desk-user');
     const who = element('div',null,'desk-who');
@@ -153,7 +200,7 @@ function renderUsers() {
     if (person.revisit) name.append(badge('재방문'));
     if (person.disabled) name.append(badge('비활성',true));
     if (person.locked) name.append(badge('PIN 잠김',true));
-    who.append(name,element('small',`체험 ${person.games}/${STAMPS.length} · ${rewardText(person.rewards) || '받을 과자 없음'}`,'muted'));
+    who.append(name,element('small',`체험 ${person.games}/${STAMPS.length} · ${rewardText(pendingRewards(person.rewards)) || '받을 간식 없음'}`,'muted'));
     const actions = element('div',null,'row');
     const act = (label,kind,question,done) => button(label,() => adminAction('account_action',{id:person.id,kind},question,done),'small');
     actions.append(
@@ -199,14 +246,95 @@ function renderRecords() {
 
 async function hand(person,action) {
   if (busy) return;
-  if (action === 'unhand' && !window.confirm(`${person.name}님을 다시 '안 받음'으로 바꿀까요?`)) return;
+  const items = {};
+  if (action === 'hand') {
+    const chosen = picks.get(person.id) ?? {};
+    for (const [grp,count] of Object.entries(owedOf(person))) {
+      const list = chosen[grp] ?? [];
+      if (list.length !== count) {
+        report(`${data.groups.find(group => group.grp === grp).label} ${count}개를 먼저 골라 주세요.`);
+        return;
+      }
+      for (const item of list) items[item] = (items[item] ?? 0) + 1;
+    }
+  } else if (!window.confirm(`${person.name}님에게 마지막으로 건넨 간식을 '안 받음'으로 되돌릴까요? 재고도 돌아와요.`)) return;
   busy = true;
   try {
-    await desk(action,{id:person.id});
-    report(action === 'hand' ? `${person.name}님: ${rewardText(person.rewards)} 지급 완료` : `${person.name}님을 되돌렸어요.`);
-    await load();
+    await desk(action,action === 'hand' ? {id:person.id,picks:items} : {id:person.id});
+    picks.delete(person.id);
+    report(action === 'hand' ? `${person.name}님: ${rewardText(pendingRewards(person.rewards))} 지급 완료` : `${person.name}님을 되돌렸어요.`);
   } catch (error) { report(error.message); }
   finally { busy = false; }
+  await load();
+}
+
+// 이수와 상관없이 직접 건넨 간식(선생님, 방과 후 특별 간식). 입력하던 내용이 지워지지 않게 폼은 한 번만 만듭니다.
+const sources = {teacher:'선생님',special:'특별 간식',etc:'기타',reward:'이수 간식'};
+let giveForm = null;
+const giveLog = element('div',null,'stack');
+
+function buildGiveForm() {
+  const form = element('form',null,'panel desk-give');
+  form.autocomplete = 'off';
+  const field = (label,control,name) => {
+    const wrap = element('label',label);
+    control.name = name;
+    wrap.append(control);
+    form.append(wrap);
+    return control;
+  };
+  const options = (select,entries) => { for (const [value,label] of entries) select.append(new Option(label,value)); return select; };
+  const snack = field('간식',options(document.createElement('select'),data.snacks.map(item => [item.item,item.label])),'item');
+  if (data.snacks.some(item => item.item === 'ferrero')) snack.value = 'ferrero';
+  field('개수',Object.assign(document.createElement('input'),{type:'number',min:1,max:100,value:1,required:true}),'quantity');
+  field('구분',options(document.createElement('select'),Object.entries(sources).filter(([key]) => key !== 'reward')),'source');
+  const recipient = field('누구에게',Object.assign(document.createElement('input'),{required:true,maxLength:40,placeholder:'예: 김○○ 선생님'}),'recipient');
+  const note = field('메모(선택)',Object.assign(document.createElement('input'),{maxLength:100}),'note');
+  form.append(element('button','주고 기록하기','blue'));
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const values = Object.fromEntries(new FormData(form));
+    try {
+      await desk('give',{...values,quantity:Number(values.quantity)});
+      report(`${values.recipient}: ${snack.selectedOptions[0].text} ${values.quantity}개 기록했어요.`);
+      recipient.value = note.value = '';
+      form.elements.quantity.value = '1';
+    } catch (error) { report(error.message); }
+    finally { busy = false; }
+    await load();
+  };
+  return form;
+}
+
+function renderHandouts() {
+  const box = $('#desk-extra');
+  giveForm ??= buildGiveForm();
+  if (giveForm.parentNode !== box) box.replaceChildren(giveForm,giveLog);
+  if (!extra) { giveLog.replaceChildren(element('p','불러오는 중…','muted')); return; }
+  const query = $('#desk-search').value.trim();
+  const logs = extra.filter(log => !query || log.recipient.includes(query) || log.note.includes(query) || log.label.includes(query));
+  giveLog.replaceChildren(element('p',`나간 간식 기록 ${extra.length}건 중 ${logs.length}건 · 이수 간식은 간식 지급 탭에서 되돌려요.`,'muted'));
+  for (const log of logs.slice(0,200)) {
+    const row = element('article',null,'panel desk-log');
+    const who = element('div',null,'desk-who');
+    const name = element('strong',log.recipient);
+    name.append(badge(sources[log.source]));
+    const time = new Date(log.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    who.append(name,element('small',`${log.label} ${log.quantity}개 · ${time}` + (log.note ? ` · ${log.note}` : ''),'muted'));
+    row.append(who);
+    if (log.source !== 'reward') row.append(button('기록 취소',async () => {
+      if (busy || !window.confirm(`${log.recipient} · ${log.label} ${log.quantity}개 기록을 지우고 재고를 되돌릴까요?`)) return;
+      busy = true;
+      try { await desk('cancel',{id:log.id}); report('기록을 취소했어요.'); }
+      catch (error) { report(error.message); }
+      finally { busy = false; }
+      await load();
+    },'small'));
+    giveLog.append(row);
+  }
+  if (logs.length > 200) giveLog.append(element('p','검색어로 더 좁혀 주세요. (200건까지 표시)','muted'));
 }
 
 $('#desk-login').onsubmit = async event => {

@@ -5,7 +5,7 @@ import {hex} from './hex.js';
 import {portfolio} from './portfolio.js';
 import {renderAdmin} from './admin.js';
 import {button,element,recordNames,scoreText} from './ui.js';
-import {passportCard,passportDesk,rewardText,isMandatory,progressOf,progressText} from './passport.js';
+import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const modal = $('#modal');
@@ -91,9 +91,8 @@ async function loadMe() {
 function updateProgress() {
   const progress = progressOf(completedGames);
   const count = progress.count;
-  const treats = rewardText(profile.rewards ?? []);
-  $('#experience-progress').textContent = `체험 완료 ${count}개 · ${progressText(progress)}` + (treats ? ` · 받을 과자: ${treats}` : '')
-    + (profile.revisit ? ' · 재방문이라 이수 마이쮸는 없어요 (최고 기록 트윅스는 가능)' : '');
+  const treats = rewardText(pendingRewards(profile.rewards));
+  $('#experience-progress').textContent = `체험 완료 ${count}개 · ${progressText(progress)}` + (treats ? ` · 도장 데스크에서 받을 간식: ${treats}` : '');
   $('#guest-progress').textContent = progress.complete
     ? `체험 ${count}개 완료 · 이수! 방명록을 남길 수 있어요.`
     : `체험을 ${progress.left}개 더 완료해 주세요.` + (progress.missing.length ? ` 필수: ${progress.missing.join(', ')}` : '');
@@ -255,9 +254,9 @@ async function save(game,score,accuracy) {
     const result = await api('record',{game,score,accuracy},actor);
     if (user !== actor) return true;
     if (result?.best && result.granted) {
-      report('부스 최고 기록 달성! 도장 데스크에서 트윅스 1개를 받아 가세요.');
+      report('부스 최고 기록 달성! 도장 데스크에서 초코바 1개를 받아 가세요.');
       void loadMe();
-    } else if (result?.best) report('부스 최고 기록 달성! (트윅스는 이미 받았거나 모두 나갔어요)');
+    } else if (result?.best) report('부스 최고 기록 달성! (초코바는 이미 받았거나 모두 나갔어요)');
     else if (!signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
     return true;
   } catch (error) {
@@ -286,14 +285,13 @@ for (const [id,icon,title,goal,color] of games) {
         if (actor !== user) return;
         completedGames.add(id);
         if (result?.rewards) profile.rewards = result.rewards;
-        if (result?.revisit) profile.revisit = true;
         updateProgress();
         const progress = progressOf(completedGames);
-        const message = result?.granted
-          ? '✓ 도장 쾅! 체험 이수 · 도장 데스크에서 마이쮸를 받아 가세요.'
-          : progress.complete
-            ? `✓ 도장 쾅! 체험 ${progress.count}개 완료 · 이수했어요.` + (result?.revisit ? ' (재방문이라 마이쮸는 없어요)' : '')
-            : `✓ 도장 쾅! ${progressText(progress)} 남았어요.`;
+        const treats = rewardText(result?.fresh ?? []);
+        const message = (progress.complete
+          ? `✓ 도장 쾅! 체험 ${progress.count}개 완료 · 이수했어요.`
+          : `✓ 도장 쾅! ${progressText(progress)} 남았어요.`)
+          + (treats ? ` 도장 데스크에서 ${treats}를 받아 가세요!` : '');
         if (!signal.aborted) {
           gameCompletion.hidden = false;
           gameCompletion.textContent = message;
