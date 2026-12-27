@@ -14,7 +14,7 @@ function viewerUrl(file) {
 
 export function portfolio({body,signal,api,currentUser,report,complete}) {
   const actor = currentUser();
-  body.innerHTML = '<div class="stack portfolio"><p>문산중학교 정보동아리(문정동)의 포트폴리오예요. 2분이면 다 읽어요! 보고 나서 별점과 한 줄 피드백을 남겨 주세요.</p><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
+  body.innerHTML = '<div class="stack portfolio"><p>문산중학교 정보동아리(문정동)의 포트폴리오예요. 보고 나서 별점과 한 줄 피드백을 남겨 주세요.</p><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
   const viewer = body.querySelector('[data-viewer]');
   const status = body.querySelector('[role=status]');
   const list = body.querySelector('[data-list]');

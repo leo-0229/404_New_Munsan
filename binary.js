@@ -159,7 +159,7 @@ export function binary({body,signal,complete}) {
     if (/^Digit[1-8]$/.test(event.code)) { event.preventDefault(); toggle(Number(event.code.slice(5))-1); }
     else if (event.key === 'Enter') { event.preventDefault(); answer(); }
     else if (event.key === 'Backspace') { event.preventDefault(); bits = Array(8).fill(0); drawBits(); }
-  });
+  },{signal}); // body는 창을 닫아도 남아 있어 직접 정리해야 합니다.
   signal.addEventListener('abort',() => { clearInterval(timer); clearTimeout(nextTimer); },{once:true});
   hud();
   drawBits();

@@ -1,5 +1,5 @@
 import {client,connectionHint,request,watchRoom} from './db.js';
-import {games,launchGame} from './games.js';
+import {games,launchGame,JUST_FOR_FUN} from './games.js';
 import {omok} from './omok.js';
 import {hex} from './hex.js';
 import {portfolio} from './portfolio.js';
@@ -16,6 +16,9 @@ let user;
 let toastTimer;
 let lastActivity = Date.now();
 let signingOut = false;
+let idleWarned = false;
+const IDLE_LIMIT = 7*60*1000;
+const IDLE_WARN = 6*60*1000;
 let guestBusy = false;
 const completedGames = new Set();
 let profile = {};
@@ -23,11 +26,11 @@ const pendingGames = new Set();
 const gameGoal = $('#game-goal');
 const gameCompletion = $('#game-completion');
 
-function report(message) {
+function report(message,stay = 4500) {
   clearTimeout(toastTimer);
   (modal.open ? modal : document.body).append(toast);
   toast.textContent = message;
-  toastTimer = setTimeout(() => { toast.textContent = ''; },4500);
+  toastTimer = setTimeout(() => { toast.textContent = ''; },stay);
 }
 
 function closeModal() {
@@ -136,7 +139,10 @@ async function signOut() {
 }
 
 for (const event of ['pointerdown','keydown','input']) {
-  window.addEventListener(event, () => { lastActivity = Date.now(); },{passive:true});
+  window.addEventListener(event, () => {
+    lastActivity = Date.now();
+    if (idleWarned) { idleWarned = false; toast.textContent = ''; }
+  },{passive:true});
 }
 
 function openLogin(admin=false,onSuccess) {
@@ -236,11 +242,16 @@ $('#online').onclick = () => {
   void refreshOnline();
 };
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && user && Date.now() - lastActivity >= 7*60*1000) void signOut();
+  if (!document.hidden && user && Date.now() - lastActivity >= IDLE_LIMIT) void signOut();
 });
 setInterval(() => {
-  if (user && Date.now() - lastActivity >= 7*60*1000) void signOut();
-  else void refreshOnline();
+  const idle = Date.now() - lastActivity;
+  if (user && idle >= IDLE_LIMIT) { idleWarned = false; void signOut(); return; }
+  if (user && idle >= IDLE_WARN) {
+    idleWarned = true;
+    report('조작이 없어 곧 자동으로 로그아웃돼요. 계속하려면 화면을 누르거나 아무 키나 치세요.',21000);
+  }
+  void refreshOnline();
 },20000);
 
 async function save(game,score,accuracy) {
@@ -272,13 +283,13 @@ for (const [id,icon,title,goal,color] of games) {
     const signal = openModal(title);
     modal.classList.add('game-modal');
     gameGoal.hidden = false;
-    gameGoal.textContent = '완료 조건 · ' + goal;
+    gameGoal.textContent = (JUST_FOR_FUN.has(id) ? '' : '완료 조건 · ') + goal;
     if (completedGames.has(id)) {
       gameCompletion.hidden = false;
       gameCompletion.textContent = '✓ 완료한 체험';
     }
     async function complete() {
-      if (actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
+      if (JUST_FOR_FUN.has(id) || actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
       pendingGames.add(id);
       try {
         const result = await api('experience_complete',{game:id},actor);
