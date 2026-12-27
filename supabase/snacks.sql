@@ -271,6 +271,12 @@ begin
     return coalesce((select jsonb_agg(x order by x.created_at desc) from (
       select h.id,h.item,s.label,h.quantity,h.source,h.recipient,h.note,h.created_at
       from booth.handouts h join booth.snacks s on s.item = h.item) x),'[]'::jsonb);
+  elsif action = 'guests' then
+    -- 방명록 트리(tree.html)용: 이름과 여권 동물만, 여러 번 남긴 학생은 한 번만 보냅니다.
+    return coalesce((select jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'avatar',a.avatar) order by g.created_at, g.id)
+      from (select distinct on (coalesce(b.account_id,b.id)) b.* from booth.guestbook b
+        order by coalesce(b.account_id,b.id), b.created_at, b.id) g
+      left join booth.accounts a on a.id = g.account_id),'[]'::jsonb);
   elsif action = 'users' then
     return coalesce((select jsonb_agg(x order by x.student_no) from (
       select a.id,a.student_no,a.name,a.avatar,a.disabled,a.revisit,a.created_at,
