@@ -14,7 +14,7 @@ function viewerUrl(file) {
 
 export function portfolio({body,signal,api,currentUser,report,complete}) {
   const actor = currentUser();
-  body.innerHTML = '<div class="stack portfolio"><p>문산중학교 정보동아리(문정동)의 포트폴리오예요. 슬라이드를 보고 별점과 한 줄 피드백을 남겨 주세요.</p><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
+  body.innerHTML = '<div class="stack portfolio"><p>문산중학교 정보동아리(문정동)의 포트폴리오예요. 2분이면 다 읽어요! 보고 나서 별점과 한 줄 피드백을 남겨 주세요.</p><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
   const viewer = body.querySelector('[data-viewer]');
   const status = body.querySelector('[role=status]');
   const list = body.querySelector('[data-list]');
@@ -25,7 +25,71 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     return;
   }
 
+  // 사이트 안에서 넘겨 보는 카드형 슬라이드
+  function openSlides(item) {
+    let index = 0;
+    const count = element('span',null,'muted');
+    const page = element('article',null,'pf-slide');
+    page.tabIndex = -1;
+    const dots = element('div',null,'pf-dots');
+    dots.setAttribute('aria-hidden','true');
+    dots.append(...item.slides.map(() => element('i')));
+    const back = button('← 이전',() => go(index-1));
+    const next = button('다음 →',() => {
+      if (index < item.slides.length-1) { go(index+1); return; }
+      const form = list.querySelector(`[data-portfolio="${item.id}"] form`);
+      form.scrollIntoView({block:'center',behavior:'smooth'});
+      form.querySelector('input').focus({preventScroll:true});
+    },'blue');
+    function go(to) {
+      index = Math.min(item.slides.length-1,Math.max(0,to));
+      const slide = item.slides[index];
+      page.style.setProperty('--pf-color',slide.color);
+      const icon = element('div',slide.icon,'pf-icon');
+      icon.setAttribute('aria-hidden','true');
+      page.replaceChildren(icon,element('h3',slide.title));
+      for (const text of slide.text ?? []) page.append(element('p',text));
+      if (slide.list) {
+        const items = element('ul');
+        for (const [name,text] of slide.list) {
+          const line = element('li');
+          line.append(element('b',name),element('span',text));
+          items.append(line);
+        }
+        page.append(items);
+      }
+      if (slide.answer) {
+        const reveal = button(slide.ask ?? '정답 보기',() => {
+          reveal.replaceWith(element('p',slide.answer,'pf-answer'));
+          page.focus({preventScroll:true});
+        });
+        page.append(reveal);
+      }
+      count.textContent = `${index+1} / ${item.slides.length}`;
+      [...dots.children].forEach((dot,i) => dot.classList.toggle('on',i <= index));
+      back.disabled = index === 0;
+      next.textContent = index === item.slides.length-1 ? '별점 주러 가기 ↓' : '다음 →';
+    }
+    const head = element('div',null,'row portfolio-viewer-head');
+    head.append(element('strong',item.title),count,button('닫기',() => { viewer.hidden = true; viewer.replaceChildren(); }));
+    const controls = element('div',null,'row pf-controls');
+    controls.append(back,dots,next);
+    viewer.replaceChildren(head,page,controls);
+    viewer.onkeydown = event => {
+      if (event.key === 'ArrowRight') go(index+1);
+      else if (event.key === 'ArrowLeft') go(index-1);
+      else return;
+      event.preventDefault();
+    };
+    go(0);
+    viewer.hidden = false;
+    page.focus({preventScroll:true});
+    viewer.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+
   function open(item) {
+    if (item.slides) { openSlides(item); return; }
+    viewer.onkeydown = null;
     const src = viewerUrl(item.file);
     const close = button('닫기',() => { viewer.hidden = true; viewer.replaceChildren(); });
     const head = element('div',null,'row portfolio-viewer-head');
@@ -48,16 +112,20 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     const stat = data.stats.find(entry => entry.id === item.id);
     const mine = data.mine.find(entry => entry.id === item.id);
     const box = element('article',null,'portfolio-card' + (mine ? ' rated' : ''));
+    box.dataset.portfolio = item.id;
     box.append(element('h3',item.title));
     if (item.author) box.append(element('p',item.author,'muted'));
     if (item.summary) box.append(element('p',item.summary));
     box.append(element('p',stat ? `★ ${Number(stat.average).toFixed(1)} · ${stat.count}명 평가` : '아직 평가가 없어요','portfolio-score'));
 
     const links = element('div',null,'row');
-    const download = element('a','파일 받기','button');
-    download.href = item.file;
-    download.download = '';
-    links.append(button('슬라이드 보기',() => open(item),'blue'),download);
+    links.append(button('슬라이드 보기',() => open(item),'blue'));
+    if (item.file) {
+      const download = element('a','파일 받기','button');
+      download.href = item.file;
+      download.download = '';
+      links.append(download);
+    }
     box.append(links);
 
     const form = element('form',null,'stack portfolio-form');

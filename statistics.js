@@ -188,8 +188,8 @@ function poker(panel, complete) {
 const rollDice = () => 1 + Math.floor(Math.random()*6);
 const diceModes = {
   sum:{name:'합',target:7,calculate:(a,b)=>a+b},
-  diff:{name:'차',target:2,calculate:(a,b)=>Math.abs(a-b)},
-  product:{name:'곱',target:12,calculate:(a,b)=>a*b}
+  product:{name:'곱',target:12,calculate:(a,b)=>a*b},
+  diff:{name:'차',target:2,calculate:(a,b)=>Math.abs(a-b)}
 };
 
 const PIPS = {1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
@@ -252,8 +252,11 @@ function throwDie(die,value,slot,table,quick) {
 }
 
 function dice(panel, complete) {
-  panel.innerHTML = '<label>미션 및 분포<select><option value="sum">합이 7</option><option value="diff">차가 2</option><option value="product">곱이 12</option></select></label><div class="row"><button>한 번 굴리기</button><button class="blue">100회 굴리기</button><button>초기화</button></div><div class="dice-stage" aria-hidden="true"><div class="dice-table" data-table></div></div><p role="status"></p><div data-chart></div>';
-  const select = panel.querySelector('select');
+  panel.innerHTML = '<div class="row dice-mission"><label>두 눈의<select data-mode><option value="sum">합</option><option value="product">곱</option><option value="diff">차</option></select></label><label>목표 숫자<select data-target></select></label></div><p data-odds></p><div class="row"><button>한 번 굴리기</button><button class="blue">100회 굴리기</button><button>초기화</button></div><div class="dice-stage" aria-hidden="true"><div class="dice-table" data-table></div></div><p role="status"></p><div data-chart></div>';
+  const select = panel.querySelector('[data-mode]');
+  const targetSelect = panel.querySelector('[data-target]');
+  const odds = panel.querySelector('[data-odds]');
+  const targets = Object.fromEntries(Object.entries(diceModes).map(([mode,{target}]) => [mode,target]));
   const [once,many,reset] = panel.querySelectorAll('button');
   const table = panel.querySelector('[data-table]');
   const summary = panel.querySelector('[role=status]');
@@ -274,9 +277,17 @@ function dice(panel, complete) {
     }
     return [key,[...counts.entries()].sort(([a],[b])=>a-b)];
   }));
+  // 나올 수 있는 값만 목표로 고를 수 있습니다. (합 2~12, 차 0~5, 곱은 1·2·3·4·5·6·8…36)
+  function fillTargets() {
+    targetSelect.replaceChildren(...theoretical[select.value].map(([number]) => new Option(String(number),String(number))));
+    targetSelect.value = String(targets[select.value]);
+  }
   function render() {
     const mode = select.value;
-    const {name,target} = diceModes[mode];
+    const {name} = diceModes[mode];
+    const target = targets[mode];
+    const ways = theoretical[mode].find(([number]) => number === target)[1];
+    odds.textContent = `미션: ${name} = ${target} · 36가지 중 ${ways}가지 (${percent(ways/36)})`;
     const counts = observations[mode];
     const hits = counts.get(target) ?? 0;
     plot(chart,`주사위 두 개의 ${name}`,theoretical[mode].map(([number,n]) => ({
@@ -309,7 +320,8 @@ function dice(panel, complete) {
       if (total >= DICE_GOAL) complete();
     },duration);
   }
-  select.onchange = render;
+  select.onchange = () => { fillTargets(); render(); };
+  targetSelect.onchange = () => { targets[select.value] = Number(targetSelect.value); render(); };
   once.onclick = () => roll(1);
   many.onclick = () => roll(100);
   reset.onclick = () => {
@@ -319,6 +331,7 @@ function dice(panel, complete) {
     for (const counts of Object.values(observations)) counts.clear();
     total = 0; recent = null; render();
   };
+  fillTargets();
   render();
   return () => clearTimeout(timer);
 }
