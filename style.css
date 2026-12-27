@@ -27,7 +27,7 @@ nav a{font-weight:700;white-space:nowrap;font-size:.87rem;padding:5px 9px;border
 .hero{position:relative;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:44px;padding:clamp(28px,5vw,60px);margin-top:40px;border:1px solid var(--ink);border-radius:16px;background:var(--white);box-shadow:5px 5px var(--ink)}
 .eyebrow{font:700 .78rem var(--mono);letter-spacing:.09em;color:var(--blue);margin-bottom:8px}
 .dot{display:inline-block;width:8px;height:8px;background:var(--blue);border-radius:50%;margin-right:6px}
-.hero h1{font-size:clamp(2.35rem,5.6vw,4.5rem);line-height:1.12;letter-spacing:-.085em;font-weight:900}.hero em{color:var(--blue);font-style:normal}.hero-copy>p:not(.eyebrow){margin:18px 0 22px;color:var(--muted)}
+.hero h1{font-size:clamp(2.35rem,5.6vw,4.5rem);line-height:1.12;letter-spacing:-.085em;font-weight:900;margin-bottom:26px}.hero em{color:var(--blue);font-style:normal}.hero-copy>p:not(.eyebrow){margin:18px 0 22px;color:var(--muted)}
 .hero-art{border:2px solid var(--ink);border-radius:12px;overflow:hidden;box-shadow:6px 6px #182138;background:#253dcb}
 .art-toolbar{display:flex;justify-content:space-between;background:var(--yellow);border-bottom:2px solid var(--ink);padding:7px 12px;font:700 .75rem var(--mono)}
 .art-screen{position:relative;min-height:244px;background-image:linear-gradient(#ffffff22 1px,transparent 1px),linear-gradient(90deg,#ffffff22 1px,transparent 1px);background-size:22px 22px}
