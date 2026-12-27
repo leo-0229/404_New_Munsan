@@ -192,9 +192,9 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .desk-stat{background:var(--white);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid}
 .desk-stat span{color:var(--muted);font-weight:700;font-size:.85rem}.desk-stat strong{font:700 2.2rem var(--mono);line-height:1.2}.desk-stat small{color:var(--muted);font-size:.74rem}
-.desk-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.desk-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px;margin-top:10px}
 .desk-item{background:var(--white);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:6px;justify-items:start}
-.desk-item .row{justify-content:space-between;width:100%}.desk-item strong{font-size:1.2rem}.desk-left{font-weight:800;color:#1f6a3f}
+.desk-item .row{justify-content:space-between;width:100%}.desk-item strong{font-size:1.05rem}.desk-left{font-weight:800;color:#1f6a3f}
 .desk-item.low .desk-left{color:#b06a00}.desk-item.empty .desk-left{color:#a3243e}.desk-item.empty{background:#fff1f3}
 .desk-bar{display:block;width:100%;height:9px;background:#e7eaf2;border-radius:9px;overflow:hidden}.desk-bar b{display:block;height:100%;background:var(--blue)}
 .desk-item p{color:var(--muted);font-size:.84rem}
@@ -205,7 +205,7 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-list .desk-empty{display:block;text-align:center;color:var(--muted);padding:30px}
 .desk-face{font-size:2.1rem}
 .desk-who{display:grid}.desk-who strong{font-size:1.15rem}.desk-treats{font-size:1.25rem;font-weight:900;color:#c2283f}
-@media(max-width:680px){.desk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-items{grid-template-columns:1fr}.desk-list li{grid-template-columns:auto 1fr}.desk-list li>button{grid-column:1/-1}}
+@media(max-width:680px){.desk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-list li{grid-template-columns:auto 1fr}.desk-list li>button{grid-column:1/-1}}
 /* 점수 랭킹 전광판 */
 .rank-board{padding-block:22px}
 .rank-note{text-align:center;font-size:1.05rem;margin-bottom:16px}.rank-note b{color:#c2283f}
@@ -298,3 +298,12 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .binary-bit.on:not(.should).reveal{opacity:.6}
 .binary-keys{font-size:.78rem;text-align:center;margin:0}
 @media(max-width:520px){.binary-bits,.binary-example{gap:3px}.binary-bit b{font-size:1.3rem}.binary-target b{font-size:2.6rem}}
+
+/* 간식 맛 고르기 · 직접 지급 */
+#desk-groups{margin-top:10px}
+.desk-picks{display:grid;gap:6px;margin-top:8px}.desk-picks .row{gap:6px}
+.desk-picks small{min-width:76px;font-weight:800;color:#a3243e}.desk-picks small.done{color:#1f6a3f}
+.desk-picks button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.desk-give{display:grid;grid-template-columns:1.2fr .6fr 1fr 1.4fr 1.4fr auto;gap:10px;align-items:end}
+.desk-log{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+@media(max-width:900px){.desk-give{grid-template-columns:1fr 1fr}}

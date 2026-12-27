@@ -3,6 +3,8 @@ import {button,element} from './ui.js';
 export const AVATARS = ['🐱','🐶','🐰','🦊','🐻','🐼','🐸','🐧','🦉','🐯','🐨','🐹'];
 export const STAMPS = [['typing','타자'],['quiz','AI'],['portfolio','포폴'],['flight','비행'],['chance','하루'],['stats','통계'],['omok','오목'],['tetris','블록'],['hex','헥스'],['binary','이진']];
 export const REQUIRED = 6;
+// 체험 SNACK_START개를 끝내면 첫 간식을 받습니다. 간식 개수는 supabase/snacks.sql의 booth.settle_rewards와 맞춥니다.
+export const SNACK_START = 3;
 // 필수 이수 체험: 이 세 개를 포함해 서로 다른 체험 REQUIRED개를 완료해야 이수입니다.
 export const MANDATORY = [['typing','타자 연습'],['quiz','AI 용어 퀴즈'],['portfolio','문정동 포트폴리오']];
 export const isMandatory = id => MANDATORY.some(([key]) => key === id);
@@ -15,7 +17,7 @@ export function progressOf(games = []) {
 }
 export function progressText(progress) {
   if (progress.complete) return '이수 완료';
-  return `이수까지 ${progress.left}개` + (progress.missing.length ? ` (필수: ${progress.missing.join(', ')})` : '');
+  return (progress.count < SNACK_START ? `첫 간식까지 ${SNACK_START-progress.count}개 · ` : '') + `이수까지 ${progress.left}개` + (progress.missing.length ? ` (필수: ${progress.missing.join(', ')})` : '');
 }
 
 const today = () => new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});
@@ -44,12 +46,13 @@ export function passportCard(data,{stamps = true} = {}) {
       grid.append(stamp);
     }
     card.append(grid,element('p',`체험 ${done.size} / ${STAMPS.length} · ${progressText(progressOf(done))}`,'passport-count'));
-    const treats = rewardText(data.rewards ?? []);
-    if (treats) card.append(element('p',treats,'passport-rewards'));
-    if (data.revisit) card.append(element('p','재방문 여권 · 이수 마이쮸 없음','passport-count'));
+    const treats = rewardText(pendingRewards(data.rewards));
+    if (treats) card.append(element('p',`받을 간식 · ${treats}`,'passport-rewards'));
   }
   return card;
 }
+
+export const pendingRewards = (rewards = []) => rewards.filter(reward => !reward.handed_at);
 
 export function rewardText(rewards) {
   const totals = new Map();
@@ -189,7 +192,7 @@ export function passportDesk({body,request,signal,onDone}) {
     talk.replaceChildren();
     const speaker = element('div',null,'passport-speaker');
     const bubble = element('div',null,'passport-bubble');
-    bubble.append(element('p','여권이 나왔어요! 쾅!'),element('p',`체험을 하나 끝낼 때마다 도장이 찍혀요. 필수 체험(${MANDATORY.map(([,title]) => title).join(', ')})을 포함해 ${REQUIRED}개를 모으면 도장 데스크에서 과자를 받을 수 있어요.`));
+    bubble.append(element('p','여권이 나왔어요! 쾅!'),element('p',`체험을 하나 끝낼 때마다 도장이 찍혀요. ${SNACK_START}개를 모으면 마이쮸 1개, 필수 체험(${MANDATORY.map(([,title]) => title).join(', ')})을 포함해 ${REQUIRED}개를 모으면 이수! 도장 데스크에서 마이쮸 2개와 초코바 1개를 더 받아요.`));
     speaker.append(element('span','>_','passport-mascot'),bubble);
     talk.append(speaker,go);
     go.focus();
