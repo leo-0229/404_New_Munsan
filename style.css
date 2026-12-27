@@ -319,3 +319,9 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 @media(orientation:portrait) and (max-width:700px){.portfolio-viewer.big .pf-page{width:min(100cqh,177.78cqw);rotate:90deg}}
 @media(max-width:600px){.portfolio-viewer-head strong{width:100%}.portfolio-viewer-head .muted{margin:0 auto 0 0}}
 .pf-controls{justify-content:space-between;margin-top:10px;flex-wrap:nowrap}
+.ten{max-width:520px;margin:auto;text-align:center;word-break:keep-all}
+.ten-time{margin:0;font:700 clamp(3.4rem,16vw,5.6rem)/1.1 var(--mono);color:var(--blue)}
+.ten-button{min-height:96px;font-size:1.5rem;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.ten-button.running{background:#e23b62;border-color:#e23b62}
+.ten-history{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;list-style:none;margin:0;padding:0;font:700 .95rem var(--mono)}
+.ten-history li{padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:#fff}

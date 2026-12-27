@@ -4,6 +4,7 @@ import {stats,POKER_GOAL,DICE_GOAL} from './statistics.js';
 import {quiz,QUIZ_TOTAL,QUIZ_PASS} from './ai-quiz.js';
 import {tetris,TETRIS_GOAL} from './tetris.js';
 import {binary,BINARY_ROUNDS,BINARY_PASS} from './binary.js';
+import {ten} from './ten.js';
 
 const FLIGHT_GOAL = 5;
 
@@ -17,8 +18,11 @@ export const games = [
   ['omok','◐','1:1 오목','한 PC 또는 온라인에서 한 판 완료','#dcf1ef'],
   ['tetris','▦','블록 드롭',`가로줄을 채워 블록 ${TETRIS_GOAL}줄 지우기`,'#e1ecff'],
   ['hex','⬢','1:1 헥스','한 PC 또는 온라인에서 한 판 완료','#ffe3e0'],
-  ['binary','01','비트 러시',`이진수 변환 ${BINARY_ROUNDS}문제 · ${BINARY_PASS.toLocaleString('ko-KR')}점 이상 (빠르고 정확할수록 고득점)`,'#e0f5ff']
+  ['binary','01','비트 러시',`이진수 변환 ${BINARY_ROUNDS}문제 · ${BINARY_PASS.toLocaleString('ko-KR')}점 이상 (빠르고 정확할수록 고득점)`,'#e0f5ff'],
+  ['ten','10','10초 맞추기','시계를 보지 않고 10초에 딱 멈추기 · 그냥 즐기는 게임이라 랭킹과 이수에는 들어가지 않아요','#ffe9f3']
 ];
+// 도장도 랭킹도 없는 게임
+export const JUST_FOR_FUN = new Set(['ten']);
 
 const WIDTH = 440;
 const HEIGHT = 270;
@@ -187,7 +191,7 @@ function flight({body,save,signal,complete}) {
   draw();
 }
 
-const implementations = {typing,flight,chance:schoolDay,quiz,stats,tetris,binary};
+const implementations = {typing,flight,chance:schoolDay,quiz,stats,tetris,binary,ten};
 export function launchGame(id,context) {
   implementations[id](context);
 }

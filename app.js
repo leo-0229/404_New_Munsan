@@ -1,5 +1,5 @@
 import {client,connectionHint,request,watchRoom} from './db.js';
-import {games,launchGame} from './games.js';
+import {games,launchGame,JUST_FOR_FUN} from './games.js';
 import {omok} from './omok.js';
 import {hex} from './hex.js';
 import {portfolio} from './portfolio.js';
@@ -272,13 +272,13 @@ for (const [id,icon,title,goal,color] of games) {
     const signal = openModal(title);
     modal.classList.add('game-modal');
     gameGoal.hidden = false;
-    gameGoal.textContent = '완료 조건 · ' + goal;
+    gameGoal.textContent = (JUST_FOR_FUN.has(id) ? '' : '완료 조건 · ') + goal;
     if (completedGames.has(id)) {
       gameCompletion.hidden = false;
       gameCompletion.textContent = '✓ 완료한 체험';
     }
     async function complete() {
-      if (actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
+      if (JUST_FOR_FUN.has(id) || actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
       pendingGames.add(id);
       try {
         const result = await api('experience_complete',{game:id},actor);
