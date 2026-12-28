@@ -1,14 +1,14 @@
 // 문정동(문산중학교 정보동아리) 포트폴리오 목록
 //    id: 영문 소문자·숫자·하이픈(-)만, 한 번 정하면 바꾸지 마세요. 피드백이 이 id로 저장됩니다.
-//    file: PPT(.pptx) 또는 PDF를 portfolios/ 폴더에 올리고 'portfolios/파일이름.pptx'로 적습니다. 파일 이름은 영문·숫자가 안전해요.
+//    file(그림 폴더가 있으면 생략): PPT(.pptx) 또는 PDF를 portfolios/ 폴더에 올리고 'portfolios/파일이름.pptx'로 적습니다. 파일 이름은 영문·숫자가 안전해요.
 //    images·slides(선택): PPT를 그림으로 내보낸 폴더(1.png, 2.png …)와 장마다 읽어 줄 설명. 있으면 사이트 안에서 바로 넘겨 봅니다.
-//      파워포인트에서 PPT를 고쳤다면 [파일 → 내보내기 → PNG]로 그림도 다시 뽑아서 바꿔 주세요.
+//      PPT 원본은 저장소에 두지 않습니다. 원본을 고쳤다면 [파일 → 내보내기 → PNG]로 그림도 다시 뽑아서 바꿔 주세요.
 //    공개되는 화면이니 부원 이름·학번은 넣지 않습니다.
 // 예) {id:'team-ai-chatbot',title:'AI 챗봇 만들기',author:'2학년 부원들',summary:'학교 급식 안내 챗봇',file:'portfolios/ai-chatbot.pptx'},
 export const portfolios = [
   {id:'munjeongdong-2026',title:'문정동 포트폴리오',author:'문산중학교 정보동아리 · 2026',
     summary:'4월 파이썬부터 로봇, 지금 부스까지 우리가 직접 쓰고 만든 자료를 시간순으로 모았어요.',
-    file:'portfolios/munjeongdong-2026.pptx',images:'portfolios/munjeongdong-2026',
+    images:'portfolios/munjeongdong-2026',
     slides:[
       '문정동 포트폴리오. 문산중학교 정보동아리가 1년 동안 쓰고, 그리고, 코딩한 자료 모음.',
       '2026년에 남긴 자료들. 4월 파이썬, 5월 자율주행과 로봇 탐구, 6월 AI 윤리 토론, 7월 파이썬과 로봇 조립, 여름방학 용어 카드와 로봇 설명 카드, 9월 알고리즘, 9~11월 로봇 프로젝트.',
