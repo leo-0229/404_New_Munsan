@@ -142,18 +142,22 @@ export function passportDesk({body,request,signal,onDone}) {
     const form = element('form',null,'passport-form');
     form.autocomplete = 'off';
     const pin = document.createElement('input');
-    const again = document.createElement('input');
-    for (const [input,label] of [[pin,'4자리 PIN'],[again,'PIN 한 번 더']]) {
-      Object.assign(input,{type:'password',inputMode:'numeric',pattern:'[0-9]{4}',maxLength:4,required:true,placeholder:label,autocomplete:'off'});
-      input.setAttribute('aria-label',label);
-    }
-    const error = element('p','','error');
+    Object.assign(pin,{type:'password',inputMode:'numeric',pattern:'[0-9]{4}',maxLength:4,required:true,placeholder:'4자리 PIN',autocomplete:'off'});
+    pin.setAttribute('aria-label','4자리 PIN');
+    // 두 번 치는 대신 눌러서 확인합니다.
+    const peek = button('숫자 보기',() => {
+      const hidden = pin.type === 'password';
+      pin.type = hidden ? 'text' : 'password';
+      peek.textContent = hidden ? '숫자 가리기' : '숫자 보기';
+      pin.focus();
+    });
+    const field = element('div',null,'pin-field');
+    field.append(pin,peek);
     const row = element('div',null,'row');
     row.append(button('이전',askFace),element('button','다음','blue'));
-    form.append(pin,again,error,row);
+    form.append(field,row);
     form.onsubmit = event => {
       event.preventDefault();
-      if (pin.value !== again.value) { error.textContent = '두 PIN이 달라요. 다시 입력해 주세요.'; again.select(); return; }
       draft.password = pin.value;
       confirm();
     };

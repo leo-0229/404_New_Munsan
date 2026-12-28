@@ -2,6 +2,7 @@ import {client,connectionHint,request,watchRoom} from './db.js';
 import {games,launchGame} from './games.js';
 import {banner,clearEffects,confetti,stamp} from './fx.js';
 import {renderAdmin} from './admin.js';
+import {saveAdmin} from './admin-session.js';
 import {button,element,recordNames,scoreText} from './ui.js';
 import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
 
@@ -56,6 +57,27 @@ function openModal(title) {
 $('#close').onclick = closeModal;
 modal.addEventListener('cancel', event => { event.preventDefault(); closeModal(); });
 
+// 실수로 새로 고침해도 PIN을 다시 치지 않게 이 탭에만 토큰을 둡니다. 7분 넘게 비웠던 자리는 이어 주지 않습니다.
+const VISIT = 'booth-visit';
+function keepVisit() {
+  if (user && !user.admin) sessionStorage.setItem(VISIT,JSON.stringify({user,at:lastActivity}));
+  else sessionStorage.removeItem(VISIT);
+}
+function resumeVisit() {
+  let visit;
+  try { visit = JSON.parse(sessionStorage.getItem(VISIT) || 'null'); } catch { visit = null; }
+  if (!client || !visit?.user?.token) return;
+  if (Date.now() - visit.at >= IDLE_LIMIT) {
+    sessionStorage.removeItem(VISIT);
+    void request('logout',{},visit.user).catch(() => {});
+    return;
+  }
+  showUser(visit.user);
+  lastActivity = visit.at;
+  keepVisit();
+}
+window.addEventListener('pagehide',keepVisit);
+
 function showUser(next) {
   user = next;
   completedGames.clear();
@@ -74,6 +96,7 @@ function showUser(next) {
   $('nav a[href="#guestbook"]').hidden = !user || user.admin;
   $('#guest-name').textContent = user && !user.admin ? user.name : '';
   updateProgress();
+  keepVisit();
   if (user && !user.admin) void loadMe();
 }
 
@@ -212,7 +235,12 @@ $('#identity').onclick = () => {
 function openAdmin() {
   if (!user?.admin) return;
   const signal = openModal('관리자 도구');
-  void renderAdmin({body,signal,api,report});
+  // 로그인을 도장 데스크로 넘깁니다. 데스크에서 비밀번호를 또 묻지 않고, 이 화면은 관리자에서 빠져나옵니다.
+  const openDesk = () => {
+    saveAdmin(user);
+    setTimeout(() => { resetPerson(); report('로그인을 도장 데스크로 넘겼어요.'); });
+  };
+  void renderAdmin({body,signal,api,report,openDesk});
 }
 
 let onlinePanel;
@@ -246,6 +274,7 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(() => {
   const idle = Date.now() - lastActivity;
+  keepVisit();
   if (user && idle >= IDLE_LIMIT) { idleWarned = false; void signOut(); return; }
   if (user && idle >= IDLE_WARN) {
     idleWarned = true;
@@ -419,4 +448,5 @@ if (!client) {
   notice.hidden = false;
   notice.textContent = connectionHint;
 }
+resumeVisit();
 void refreshOnline();

@@ -1,8 +1,8 @@
 // 빔프로젝터용 방명록 트리. 한 번 로그인해 켜 두면 새 이름을 스스로 불러옵니다.
+import {forgetAdmin,readAdmin,saveAdmin,watchAdmin} from './admin-session.js';
 import {client,connectionHint,request} from './db.js';
 
 const $ = selector => document.querySelector(selector);
-const STORE = 'booth-tree-session';
 const REFRESH_MS = 8000;
 const TURN_MS = 6000;      // 이름표를 바꾸는 간격
 const TURN_COUNT = 7;      // 한 번에 바꾸는 이름표 수
@@ -174,8 +174,9 @@ async function load() {
     $('#notice').textContent = '';
   } catch (error) {
     if (error.expired) {
-      admin = null;
-      sessionStorage.removeItem(STORE);
+      forgetAdmin(admin);
+      admin = readAdmin();
+      if (admin) { timer = setTimeout(load,500); return; }
       $('#login-status').textContent = '로그인이 끝났어요. 다시 로그인해 주세요.';
       askLogin(true);
       return;
@@ -197,7 +198,7 @@ $('#login').onsubmit = async event => {
   $('#login-status').textContent = '확인 중…';
   try {
     admin = await request('admin_login',Object.fromEntries(new FormData(form)));
-    sessionStorage.setItem(STORE,JSON.stringify(admin));
+    saveAdmin(admin);
     form.reset();
     $('#login-status').textContent = '';
     askLogin(false);
@@ -221,7 +222,13 @@ active();
 setTimeout(rotate,TURN_MS);
 if (!client) $('#notice').textContent = connectionHint;
 else {
-  try { admin = JSON.parse(sessionStorage.getItem(STORE)); } catch { admin = null; }
+  admin = readAdmin();
+  watchAdmin(next => {
+    if (next?.token === admin?.token) return;
+    admin = next;
+    askLogin(!admin);
+    void load();
+  });
   askLogin(!admin);
   void load();
 }

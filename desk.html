@@ -25,18 +25,20 @@
     </form>
     <section id="desk-board" hidden>
       <div class="desk-stats" id="desk-stats"></div>
-      <div class="desk-items" id="desk-items"></div>
       <div class="row" id="desk-groups"></div>
       <div class="row desk-tabs" role="tablist">
         <button data-tab="treats" aria-pressed="true">간식 지급</button>
+        <button data-tab="stock" aria-pressed="false">재고</button>
         <button data-tab="handouts" aria-pressed="false">직접 지급·기록</button>
         <button data-tab="users" aria-pressed="false">사용자 관리</button>
         <button data-tab="records" aria-pressed="false">랭킹 관리</button>
         <a class="button" href="./rank.html" target="_blank" rel="noopener">랭킹 전광판 ↗</a>
         <a class="button" href="./tree.html" target="_blank" rel="noopener">방명록 트리 ↗</a>
       </div>
-      <div class="row desk-tools">
-        <input id="desk-search" type="search" placeholder="학번 또는 이름으로 찾기" aria-label="학번 또는 이름으로 찾기">
+      <div class="desk-items" id="desk-stock" hidden></div>
+      <p id="desk-last" class="desk-last" role="status" hidden></p>
+      <div class="row desk-tools" id="desk-tools">
+        <input id="desk-search" type="search" placeholder="학번 또는 이름 → Enter로 바로 지급" aria-label="학번 또는 이름으로 찾기">
         <button id="desk-pending" aria-pressed="true">줄 선 사람만</button>
         <button id="desk-refresh">새로 고침</button>
       </div>
