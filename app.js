@@ -4,6 +4,7 @@ import {banner,clearEffects,confetti,stamp} from './fx.js';
 import {renderAdmin} from './admin.js';
 import {saveAdmin} from './admin-session.js';
 import {button,element,recordNames,scoreText} from './ui.js';
+import {boothGuide} from './guide.js';
 import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
@@ -20,6 +21,7 @@ const IDLE_LIMIT = 7*60*1000;
 const IDLE_WARN = 6*60*1000;
 let guestBusy = false;
 const completedGames = new Set();
+let welcome = false; // 방금 로그인했는데 아직 체험이 없으면 이용 안내를 먼저 보여 줍니다.
 let profile = {};
 const pendingGames = new Set();
 const gameGoal = $('#game-goal');
@@ -108,6 +110,8 @@ async function loadMe() {
     profile = me;
     for (const game of me.games) completedGames.add(game);
     updateProgress();
+    if (welcome && !me.games.length && !modal.open) openGuide();
+    welcome = false;
   } catch (error) {
     if (actor === user && !error.expired) report(error.message);
   }
@@ -131,6 +135,7 @@ function updateProgress() {
 }
 
 function resetPerson() {
+  welcome = false;
   closeModal();
   showUser(undefined);
   $('#online').textContent = '접속 현황';
@@ -177,6 +182,7 @@ function openLogin(admin=false,onSuccess) {
       if (signal.aborted) return;
       showUser(next);
       closeModal();
+      welcome = !next.admin && !onSuccess;
       report(`${next.name}님, 환영합니다!`);
       void refreshOnline();
       onSuccess?.();
@@ -220,6 +226,16 @@ function openLogin(admin=false,onSuccess) {
   form.querySelector('input:not([readonly])').focus();
 }
 
+// 첫 가이드 화면. 처음 온 학생에게는 저절로 뜨고, 첫 화면의 「이용 안내」로 다시 볼 수 있습니다.
+function openGuide() {
+  openModal('부스 이용 안내');
+  boothGuide({body,member:Boolean(user),onStart:() => {
+    closeModal();
+    if (user) $('#games').scrollIntoView({behavior:'smooth'});
+    else openLogin();
+  }});
+}
+$('#guide').onclick = openGuide;
 $('#login').onclick = () => user ? void signOut() : openLogin();
 $('#hero-login').onclick = () => openLogin();
 $('#admin-login').onclick = () => openLogin(true,openAdmin);
