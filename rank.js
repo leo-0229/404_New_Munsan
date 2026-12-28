@@ -2,9 +2,10 @@ import {client,connectionHint,request} from './db.js';
 import {element} from './ui.js';
 
 const boards = [
-  ['typing','타자 연습',record => `${record.score.toLocaleString('ko-KR')}타/분`,record => `정확도 ${record.accuracy}%`],
-  ['flight','플래피 비행',record => `${record.score.toLocaleString('ko-KR')}개 통과`,() => ''],
-  ['lotto','로또 1등까지',record => `${record.score.toLocaleString('ko-KR')}회`,() => '적을수록 운이 좋아요']
+  ['typing','타자 연습',record => `${record.score.toLocaleString('ko-KR')}타`,record => `정확도 ${record.accuracy}%`],
+  ['flight','플래피 비행',record => `${record.score.toLocaleString('ko-KR')}개`,() => ''],
+  ['ten','10초 (오차)',record => record.score ? `±${(record.score/1000).toFixed(3)}` : '10.000',() => ''],
+  ['lotto','로또 1등 (회)',record => record.score.toLocaleString('ko-KR'),() => '']
 ];
 const medals = ['🥇','🥈','🥉'];
 const columns = document.querySelector('#rank-columns');
@@ -22,7 +23,7 @@ async function load() {
     results.forEach((records,index) => {
       const [,,score,detail] = boards[index];
       const {list} = views[index];
-      if (!records.length) { list.replaceChildren(element('li','아직 기록이 없어요. 첫 1등이 되어 보세요!','rank-empty')); return; }
+      if (!records.length) { list.replaceChildren(element('li','첫 1등 도전!','rank-empty')); return; }
       list.replaceChildren(...records.map(record => {
         const item = element('li',null,record.place <= 3 ? `top top-${record.place}` : '');
         item.append(element('span',medals[record.place-1] ?? String(record.place),'rank-place'),

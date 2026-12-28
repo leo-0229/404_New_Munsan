@@ -1,15 +1,15 @@
 -- 온라인 헥스 + 새 체험(블록 드롭 'tetris', 헥스 'hex') 등록
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
--- 여러 번 실행해도 안전합니다. (스왑 규칙이 추가되었으니 이미 실행했어도 한 번 더 실행해 주세요.) omok.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
+-- 여러 번 실행해도 안전합니다. (스왑 규칙이 추가되었으니 이미 실행했어도 한 번 더 실행해 주세요.) omok.sql을 다시 실행했다면 이 파일도, 이 파일을 다시 실행했다면 portfolio.sql과 snacks.sql도 다시 실행해 주세요.
 begin;
 
 -- 1) 체험 목록에 tetris, hex 추가
 alter table booth.experience_completions drop constraint if exists experience_completions_game_id_check;
 alter table booth.experience_completions add constraint experience_completions_game_id_check
-  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex'));
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
 alter table booth.progress drop constraint if exists progress_game_id_check;
 alter table booth.progress add constraint progress_game_id_check
-  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex'));
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
 
 do $patch$
 declare
@@ -20,14 +20,14 @@ begin
   end if;
 end $patch$;
 
--- 2) 헥스 방 (11×11 = 121칸, 1 = 빨강 위↔아래, 2 = 파랑 왼쪽↔오른쪽)
+-- 2) 헥스 방 (9×9 = 81칸, 1 = 빨강 위↔아래, 2 = 파랑 왼쪽↔오른쪽)
 create table if not exists booth.hex_rooms (
   id uuid primary key references public.booth_room_events on delete cascade,
   code text not null check (code ~ '^[0-9]{4}$'),
   mode text not null check (mode in ('quick','code')),
   host_key bytea not null references booth.sessions(token_hash) on delete cascade,
   guest_key bytea references booth.sessions(token_hash) on delete cascade,
-  board integer[] not null default array_fill(0,array[121]) check (cardinality(board) = 121),
+  board integer[] not null default array_fill(0,array[81]) check (cardinality(board) = 81),
   turn integer not null default 1 check (turn between 0 and 2),
   winner integer not null default 0 check (winner between 0 and 2),
   last_move integer,
@@ -59,7 +59,7 @@ end $patch$;
 create or replace function booth.hex_won(grid integer[], side integer)
 returns boolean language plpgsql immutable set search_path = '' as $$
 declare
-  seen boolean[] := array_fill(false,array[121]);
+  seen boolean[] := array_fill(false,array[81]);
   queue integer[] := '{}';
   head integer := 1;
   cell integer;
@@ -72,8 +72,8 @@ declare
   dr integer[] := array[-1,-1,0,0,1,1];
   dc integer[] := array[0,1,-1,1,-1,0];
 begin
-  for i in 0..10 loop
-    cell := case when side = 1 then i else i*11 end;
+  for i in 0..8 loop
+    cell := case when side = 1 then i else i*9 end;
     if grid[cell+1] = side then
       seen[cell+1] := true;
       queue := queue || cell;
@@ -82,16 +82,16 @@ begin
   while head <= coalesce(array_length(queue,1),0) loop
     cell := queue[head];
     head := head + 1;
-    r := cell / 11;
-    c := cell % 11;
-    if (side = 1 and r = 10) or (side = 2 and c = 10) then return true; end if;
+    r := cell / 9;
+    c := cell % 9;
+    if (side = 1 and r = 8) or (side = 2 and c = 8) then return true; end if;
     for k in 1..6 loop
       nr := r + dr[k];
       nc := c + dc[k];
-      if nr between 0 and 10 and nc between 0 and 10
-         and not seen[nr*11+nc+1] and grid[nr*11+nc+1] = side then
-        seen[nr*11+nc+1] := true;
-        queue := queue || (nr*11+nc);
+      if nr between 0 and 8 and nc between 0 and 8
+         and not seen[nr*9+nc+1] and grid[nr*9+nc+1] = side then
+        seen[nr*9+nc+1] := true;
+        queue := queue || (nr*9+nc);
       end if;
     end loop;
   end loop;
@@ -197,11 +197,11 @@ begin
          or square is null or (select count(*) from unnest(room.board) v where v <> 0) <> 1 then
         return jsonb_build_object('error','지금은 스왑할 수 없습니다.');
       end if;
-      swap_row := (square-1) / 11;
-      swap_col := (square-1) % 11;
-      next_board := array_fill(0,array[121]);
-      next_board[swap_col*11+swap_row+1] := 2;
-      update booth.hex_rooms r set board = next_board,turn = 1,winner = 0,last_move = swap_col*11+swap_row+1,
+      swap_row := (square-1) / 9;
+      swap_col := (square-1) % 9;
+      next_board := array_fill(0,array[81]);
+      next_board[swap_col*9+swap_row+1] := 2;
+      update booth.hex_rooms r set board = next_board,turn = 1,winner = 0,last_move = swap_col*9+swap_row+1,
         revision = r.revision+1,updated_at = now() where r.id = room.id returning * into room;
       update public.booth_room_events set revision = room.revision where id = room.id;
     elsif action = 'move' then
@@ -209,7 +209,7 @@ begin
       square := (args->>'position')::integer;
       if room.closed or room.guest_key is null or room.turn <> player_side
          or room.revision is distinct from (args->>'revision')::integer
-         or square is null or square not between 1 and 121 or room.board[square] <> 0 then
+         or square is null or square not between 1 and 81 or room.board[square] <> 0 then
         return jsonb_build_object('error','현재 그 자리에 돌을 둘 수 없습니다.');
       end if;
       next_board := room.board;

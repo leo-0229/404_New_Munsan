@@ -1,9 +1,9 @@
 import {client,connectionHint,request} from './db.js';
-import {button,element} from './ui.js';
+import {button,element,recordNames,scoreText} from './ui.js';
+import {forgetAdmin,readAdmin,saveAdmin,watchAdmin} from './admin-session.js';
 import {pendingRewards,rewardText,STAMPS} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
-const STORE = 'booth-desk-session';
 const REFRESH_MS = 8000;
 let admin = null;
 let data = null;
@@ -13,6 +13,7 @@ let toastTimer = 0;
 let onlyPending = true;
 let tab = 'treats';
 let extra = null;
+let last = null;
 
 function report(message) {
   clearTimeout(toastTimer);
@@ -20,21 +21,25 @@ function report(message) {
   toastTimer = setTimeout(() => { $('#toast').textContent = ''; },4000);
 }
 
-// 새로 고침해도 데스크가 닫히지 않도록 이 탭에만 세션을 보관합니다.
-function remember(next) {
+function show(next) {
   admin = next;
-  if (next) sessionStorage.setItem(STORE,JSON.stringify(next));
-  else sessionStorage.removeItem(STORE);
   $('#desk-login').hidden = Boolean(admin);
   $('#desk-board').hidden = !admin;
   $('#desk-logout').hidden = !admin;
+}
+
+// 로그인이 끝났을 때. 다른 탭에서 새로 로그인했다면 그 로그인을 이어 씁니다.
+function expired() {
+  forgetAdmin(admin);
+  show(readAdmin());
+  if (!admin) report('세션이 끝났어요. 다시 로그인해 주세요.');
 }
 
 async function desk(action,args) {
   try {
     return await request('desk',{action,args},admin);
   } catch (error) {
-    if (error.expired) { remember(null); report('세션이 끝났어요. 다시 로그인해 주세요.'); }
+    if (error.expired) expired();
     throw error;
   }
 }
@@ -44,7 +49,7 @@ async function load() {
   clearTimeout(timer);
   try {
     data = await desk('summary');
-    if (tab !== 'treats' && !busy) extra = await desk(tab);
+    if (tab !== 'treats' && tab !== 'stock' && !busy) extra = await desk(tab);
     render();
     $('#desk-updated').textContent = new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 갱신';
   } catch (error) {
@@ -54,7 +59,7 @@ async function load() {
   }
 }
 
-const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'};
+const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고',ten_perfect:'10초 정확히'};
 // 8초마다 목록을 다시 그려도 고른 맛이 남도록 학생별로 보관합니다.
 const picks = new Map();
 
@@ -67,20 +72,40 @@ function owedOf(person) {
   return owed;
 }
 
-// 줄 선 학생이 고른 맛. 정해진 개수를 넘겨 누르면 먼저 고른 것부터 빠집니다.
+// 마이쮸 맛은 학생에게 물어보고 직접 고릅니다. 나머지는 많이 남은 것부터 미리 골라 둡니다.
+function chosenOf(person) {
+  const saved = picks.get(person.id) ?? {};
+  const chosen = {};
+  for (const [grp,count] of Object.entries(owedOf(person))) {
+    const room = new Map(data.snacks.filter(snack => snack.grp === grp).map(snack => [snack.item,Math.max(0,snack.left)]));
+    const list = [];
+    const add = item => { list.push(item); room.set(item,room.get(item)-1); };
+    for (const item of count ? (saved[grp] ?? []).slice(-count) : []) if (room.get(item) > 0) add(item);
+    while (grp !== 'maichew' && list.length < count) add([...room].reduce((most,next) => next[1] > most[1] ? next : most)[0]);
+    chosen[grp] = list;
+  }
+  picks.set(person.id,chosen);
+  return chosen;
+}
+
+// 줄 선 학생이 고른 맛. 다른 맛을 누르면 먼저 고른 것부터 바뀝니다.
 function picker(person) {
   const box = element('div',null,'desk-picks');
-  const chosen = picks.get(person.id) ?? {};
-  for (const [grp,count] of Object.entries(owedOf(person))) {
-    const list = (chosen[grp] ?? []).slice(-count || Infinity);
+  const chosen = chosenOf(person);
+  const owed = owedOf(person);
+  for (const [grp,list] of Object.entries(chosen)) {
+    const count = owed[grp];
     const row = element('div',null,'row');
     row.append(element('small',`${data.groups.find(group => group.grp === grp).label} ${list.length}/${count}`,list.length === count ? 'done' : ''));
     for (const snack of data.snacks.filter(snack => snack.grp === grp)) {
       const mine = list.filter(item => item === snack.item).length;
       const chip = button(snack.label.replace('마이쮸 ','') + (mine > 1 ? ` ×${mine}` : ''),() => {
+        if (!count) return;
         picks.set(person.id,{...chosen,[grp]:[...list,snack.item].slice(-count)});
         render();
-      },'small');
+        if ($('#desk-search').value) $('#desk-search').focus();
+      });
+      chip.append(element('i',String(snack.left)));
       chip.setAttribute('aria-pressed',String(mine > 0));
       chip.disabled = snack.left <= mine;
       row.append(chip);
@@ -113,7 +138,7 @@ function render() {
   );
   $('#desk-groups').replaceChildren(...data.groups.map(group =>
     element('span',`${group.label} · 줄 선 학생 몫 ${group.owed}개 빼고 ${Math.max(0,group.free)}개 여유`,'desk-badge' + (group.free <= 0 ? ' warn' : ''))));
-  $('#desk-items').replaceChildren(...data.snacks.map(item => {
+  $('#desk-stock').replaceChildren(...data.snacks.map(item => {
     const box = element('div',null,'desk-item' + (item.left <= 0 ? ' empty' : item.left <= item.stock * .1 ? ' low' : ''));
     const head = element('div',null,'row');
     head.append(element('strong',item.label),element('span',item.left > 0 ? `${item.left}개 남음` : '재고 소진','desk-left'));
@@ -128,19 +153,24 @@ function render() {
       if (!value.trim() || !Number.isInteger(left) || left < 0) { report('0 이상의 정수로 입력해 주세요.'); return; }
       try { await desk('count',{item:item.item,left}); await load(); } catch (error) { report(error.message); }
     },'small');
-    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 직접 지급만' : '')),edit);
+    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 10.000초, 최종 1등용' : '')),edit);
     return box;
   }));
   for (const control of document.querySelectorAll('[data-tab]')) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));
+  $('#desk-stock').hidden = tab !== 'stock';
+  $('#desk-tools').hidden = tab === 'stock';
+  $('#desk-last').hidden = tab !== 'treats' || !last;
+  if (last) $('#desk-last').replaceChildren(element('span',last.text),button('되돌리기',() => hand(last.person,'unhand'),'small'));
   $('#desk-pending').hidden = tab !== 'treats';
   $('#desk-list').hidden = tab !== 'treats';
-  $('#desk-extra').hidden = tab === 'treats';
+  $('#desk-extra').hidden = tab === 'treats' || tab === 'stock';
+  if (tab === 'stock') return;
   if (tab === 'users') { renderUsers(); return; }
   if (tab === 'records') { renderRecords(); return; }
   if (tab === 'handouts') { renderHandouts(); return; }
   const query = $('#desk-search').value.trim();
-  const people = data.people.filter(person =>
-    (!onlyPending || person.pending) && (!query || person.student_no.includes(query) || person.name.includes(query)));
+  // 이름을 찾을 때는 이미 받은 사람도 보여 줍니다.
+  const people = data.people.filter(person => query ? matches(person) : !onlyPending || person.pending);
   const list = $('#desk-list');
   if (!people.length) {
     list.replaceChildren(element('li',query ? '찾는 사람이 없어요.' : onlyPending ? '지금은 기다리는 사람이 없어요.' : '아직 간식을 받을 사람이 없어요.','desk-empty'));
@@ -181,8 +211,8 @@ async function adminAction(action,args,question,done) {
     await request(action,args,admin);
     report(done);
   } catch (error) {
-    if (error.expired) remember(null);
-    report(error.message);
+    if (error.expired) expired();
+    else report(error.message);
   } finally { busy = false; }
   await load();
 }
@@ -221,10 +251,7 @@ function renderRecords() {
   if (!extra) { box.replaceChildren(element('p','불러오는 중…','muted')); return; }
   box.replaceChildren();
   box.classList.add('desk-records');
-  const titles = {typing:'타자 연습',flight:'플래피 비행',lotto:'로또 1등까지'};
-  const format = record => record.game === 'typing' ? `${record.score}타/분 · 정확도 ${record.accuracy}%`
-    : record.game === 'flight' ? `${record.score}개 통과` : `${record.score.toLocaleString('ko-KR')}회`;
-  for (const [game,title] of Object.entries(titles)) {
+    for (const [game,title] of Object.entries(recordNames)) {
     const records = extra.filter(record => record.game === game && matches(record));
     box.append(element('h3',`${title} · ${records.length}명`));
     for (const record of records.slice(0,30)) {
@@ -232,7 +259,7 @@ function renderRecords() {
       const who = element('div',null,'desk-who');
       const name = element('strong',`${record.place}위 · ${record.student_no} ${record.name}`);
       if (record.disabled) name.append(badge('비활성',true));
-      who.append(name,element('small',format(record),'muted'));
+      who.append(name,element('small',scoreText(record),'muted'));
       const actions = element('div',null,'row');
       actions.append(
         button('기록 삭제',() => adminAction('record_delete',{id:record.id},`${record.name}님의 ${title} 기록을 지울까요?`,'기록을 지웠어요.'),'small'),
@@ -248,21 +275,27 @@ async function hand(person,action) {
   if (busy) return;
   const items = {};
   if (action === 'hand') {
-    const chosen = picks.get(person.id) ?? {};
+    const chosen = chosenOf(person);
     for (const [grp,count] of Object.entries(owedOf(person))) {
-      const list = chosen[grp] ?? [];
-      if (list.length !== count) {
-        report(`${data.groups.find(group => group.grp === grp).label} ${count}개를 먼저 골라 주세요.`);
-        return;
-      }
-      for (const item of list) items[item] = (items[item] ?? 0) + 1;
+      if (chosen[grp].length === count) continue;
+      report(`${data.groups.find(group => group.grp === grp).label} 맛을 ${count}개 골라 주세요.`);
+      return;
     }
+    for (const item of Object.values(chosen).flat()) items[item] = (items[item] ?? 0) + 1;
   } else if (!window.confirm(`${person.name}님에게 마지막으로 건넨 간식을 '안 받음'으로 되돌릴까요? 재고도 돌아와요.`)) return;
   busy = true;
   try {
     await desk(action,action === 'hand' ? {id:person.id,picks:items} : {id:person.id});
     picks.delete(person.id);
-    report(action === 'hand' ? `${person.name}님: ${rewardText(pendingRewards(person.rewards))} 지급 완료` : `${person.name}님을 되돌렸어요.`);
+    if (action === 'hand') {
+      const given = Object.entries(items).map(([item,count]) => `${data.snacks.find(snack => snack.item === item).label} ${count}개`).join(', ');
+      last = {person,text:`방금 ${person.student_no} ${person.name} · ${given || '재고 없음'}`};
+      $('#desk-search').value = '';
+      $('#desk-search').focus();
+    } else {
+      last = null;
+      report(`${person.name}님을 되돌렸어요.`);
+    }
   } catch (error) { report(error.message); }
   finally { busy = false; }
   await load();
@@ -346,17 +379,30 @@ $('#desk-login').onsubmit = async event => {
     const next = await request('admin_login',Object.fromEntries(new FormData(form)));
     form.reset();
     status.textContent = '';
-    remember(next);
+    saveAdmin(next);
+    show(next);
     await load();
   } catch (error) { status.textContent = error.message; }
 };
 $('#desk-logout').onclick = async () => {
   const actor = admin;
   clearTimeout(timer);
-  remember(null);
+  forgetAdmin(actor);
+  show(null);
   await request('logout',{},actor).catch(() => {});
 };
 $('#desk-search').oninput = () => data && render();
+// 학번을 치고 Enter를 누르면 바로 건넨 것으로 기록합니다. 받을 사람이 딱 한 명일 때만 됩니다.
+$('#desk-search').onkeydown = event => {
+  if (event.key !== 'Enter' || event.isComposing || event.repeat || tab !== 'treats' || !data?.snacks) return;
+  const query = $('#desk-search').value.trim();
+  if (!query) return;
+  const found = data.people.filter(person => person.pending && matches(person));
+  const exact = found.filter(person => person.student_no === query || person.name === query);
+  const [person,...others] = exact.length ? exact : found;
+  if (person && !others.length) void hand(person,'hand');
+  else report(person ? '여러 명이에요. 학번을 끝까지 쳐 주세요.' : '받을 간식이 있는 사람이 없어요.');
+};
 $('#desk-pending').onclick = () => {
   onlyPending = !onlyPending;
   $('#desk-pending').setAttribute('aria-pressed',String(onlyPending));
@@ -371,6 +417,11 @@ if (!client) {
   $('#desk-notice').hidden = false;
   $('#desk-notice').textContent = connectionHint;
 } else {
-  try { remember(JSON.parse(sessionStorage.getItem(STORE) || 'null')); } catch { remember(null); }
+  show(readAdmin());
+  watchAdmin(next => {
+    if (next?.token === admin?.token) return;
+    show(next);
+    void load();
+  });
   void load();
 }

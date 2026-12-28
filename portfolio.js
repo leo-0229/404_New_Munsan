@@ -1,4 +1,4 @@
-// 문정동 포트폴리오: 동아리 포트폴리오를 보고 별점과 한 줄 피드백을 남깁니다.
+// 문정동 포트폴리오: 동아리 포트폴리오를 보고 별점을 남깁니다. 한 줄 피드백은 선택입니다.
 import {portfolios} from './portfolios.js';
 import {button,element} from './ui.js';
 
@@ -14,14 +14,14 @@ function viewerUrl(file) {
 
 export function portfolio({body,signal,api,currentUser,report,complete}) {
   const actor = currentUser();
-  body.innerHTML = '<div class="stack portfolio"><p>문산중학교 정보동아리(문정동)의 포트폴리오예요. 보고 나서 별점과 한 줄 피드백을 남겨 주세요.</p><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
+  body.innerHTML = '<div class="stack portfolio"><div data-viewer class="portfolio-viewer" hidden></div><p role="status"></p><div data-list class="portfolio-list"></div></div>';
   const viewer = body.querySelector('[data-viewer]');
   const status = body.querySelector('[role=status]');
   const list = body.querySelector('[data-list]');
   let data = {stats:[],mine:[],comments:null};
 
   if (!portfolios.length) {
-    status.textContent = '아직 올라온 포트폴리오가 없어요. 곧 올라올 예정이에요!';
+    status.textContent = '준비 중';
     return;
   }
 
@@ -115,7 +115,7 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     box.append(element('h3',item.title));
     if (item.author) box.append(element('p',item.author,'muted'));
     if (item.summary) box.append(element('p',item.summary));
-    box.append(element('p',stat ? `★ ${Number(stat.average).toFixed(1)} · ${stat.count}명 평가` : '아직 평가가 없어요','portfolio-score'));
+    box.append(element('p',stat ? `★ ${Number(stat.average).toFixed(1)} · ${stat.count}명` : '첫 별점을 주세요','portfolio-score'));
 
     const links = element('div',null,'row');
     links.append(button('슬라이드 보기',() => open(item),'blue'));
@@ -128,45 +128,56 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     box.append(links);
 
     const form = element('form',null,'stack portfolio-form');
-    const picker = element('fieldset',null,'portfolio-stars');
-    picker.append(element('legend','별점'));
+    const picker = element('fieldset',null,'star-picker');
+    picker.append(element('legend',mine ? '내 별점' : '별점 주기'));
     for (let n = 1; n <= 5; n++) {
       const label = element('label');
       const input = document.createElement('input');
       input.type = 'radio';
       input.name = 'rating';
       input.value = String(n);
-      input.required = true;
       input.checked = mine?.rating === n;
-      label.append(input,element('span','★'.repeat(n)));
-      label.title = `별 ${n}개`;
+      input.setAttribute('aria-label',`별 ${n}개`);
+      // 별을 누르면 바로 저장됩니다.
+      input.onchange = () => send(n,mine?.comment ?? '',`★ ${n}`,() => list.querySelector(`[data-portfolio="${item.id}"] input:checked`)?.focus({preventScroll:true}));
+      label.append(input,element('span','★'));
       picker.append(label);
     }
-    const note = element('label','한 줄 피드백');
-    const text = document.createElement('input');
-    text.name = 'comment';
-    text.maxLength = 100;
-    text.minLength = 2;
-    text.required = true;
-    text.placeholder = '좋았던 점이나 아쉬운 점을 적어 주세요 (2~100자)';
-    text.value = mine?.comment ?? '';
-    note.append(text);
-    const submit = element('button',mine ? '피드백 고치기' : '피드백 남기기','blue');
-    form.append(picker,note,submit);
-    if (mine) form.append(element('p','✓ 피드백을 남겼어요','game-done'));
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const values = new FormData(form);
-      submit.disabled = true;
+    form.append(picker);
+    async function send(rating,comment,message,after) {
+      picker.disabled = true;
       try {
-        data = await api('portfolio_rate',{id:item.id,rating:Number(values.get('rating')),comment:String(values.get('comment')).trim()},actor);
+        data = await api('portfolio_rate',{id:item.id,rating,comment},actor);
         if (signal.aborted) return;
-        report('피드백을 남겼어요. 고마워요!');
+        report(message);
         complete();
         render();
+        after?.();
       } catch (error) {
-        if (!signal.aborted) report(error.message);
-      } finally { submit.disabled = false; }
+        if (signal.aborted) return;
+        report(error.message);
+        render();
+      }
+    }
+    // 별점을 준 뒤에만 나오는 선택 항목
+    if (mine) {
+      const extra = element('details',null,'portfolio-note');
+      extra.open = Boolean(mine.comment);
+      extra.append(element('summary','한 줄 피드백 (선택)'));
+      const row = element('div',null,'row');
+      const text = document.createElement('input');
+      text.name = 'comment';
+      text.maxLength = 100;
+      text.minLength = 2;
+      text.value = mine.comment ?? '';
+      text.setAttribute('aria-label','한 줄 피드백');
+      row.append(text,element('button','남기기','blue'));
+      extra.append(row);
+      form.append(extra);
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (mine) void send(mine.rating,form.elements.comment.value.trim(),'피드백 저장');
     };
     box.append(form);
 
@@ -177,7 +188,7 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
       panel.append(element('summary',`받은 피드백 ${comments.length}개 (관리자)`));
       for (const entry of comments) {
         const line = element('div',null,'item');
-        line.append(element('strong',`${stars(entry.rating)} ${entry.student_no} ${entry.name}`),element('p',entry.comment));
+        line.append(element('strong',`${stars(entry.rating)} ${entry.student_no} ${entry.name}`),element('p',entry.comment || '(별점만)'));
         line.append(button('삭제',async () => {
           if (!confirm(`${entry.name}님의 피드백을 지울까요?`)) return;
           try { data = await api('portfolio_remove',{id:item.id,account:entry.account_id},actor); render(); }
@@ -195,12 +206,12 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
   }
 
   async function load() {
-    status.textContent = '포트폴리오를 불러오는 중…';
+    status.textContent = '불러오는 중…';
     render();
     try {
       data = await api('portfolio_list',{},actor);
       if (signal.aborted) return;
-      status.textContent = `포트폴리오 ${portfolios.length}개 · 하나 이상에 별점과 피드백을 남기면 체험 완료!`;
+      status.textContent = '';
       if (data.mine?.length) complete();
       render();
     } catch (error) {
