@@ -1,9 +1,9 @@
-// 틱택토: AI를 한 번 이기면 체험 완료. AI는 가끔 실수해서 이길 수 있습니다.
+// 틱택토: AI나 온라인 상대를 한 번 이기면 체험 완료. AI는 가끔 실수해서 이길 수 있습니다.
+import {boardRoom,roomNote} from './board-room.js';
 import {button,element} from './ui.js';
 
 const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 const MISTAKE = .3;   // AI가 가장 좋은 수 대신 아무 데나 두는 확률
-const THINK = 420;    // AI가 두기 전 잠깐 멈추는 시간(ms)
 const MARKS = ['','✕','○'];
 
 export function winLine(board) {
@@ -31,76 +31,69 @@ function aiMove(board) {
   return solve(board,2).index;
 }
 
-export function tictactoe({body,signal,complete}) {
-  let mode = 'ai', board, turn, timer = 0;
-  const score = {ai:[0,0,0],local:[0,0,0]}; // 무승부, ✕ 승, ○ 승
-  const root = element('div',null,'stack ttt');
-  const tabs = element('div',null,'row ttt-tabs');
-  for (const [id,label] of [['ai','AI 대결'],['local','2인']]) {
-    const tab = button(label,() => { mode = id; restart(); });
-    tab.dataset.mode = id;
-    tabs.append(tab);
-  }
-  const tally = element('div',null,'ttt-score');
-  const status = element('p',null,'big-line');
-  status.setAttribute('role','status');
-  const grid = element('div',null,'ttt-board');
-  const cells = Array.from({length:9},(_,index) => {
-    const cell = button('',() => play(index));
-    grid.append(cell);
-    return cell;
-  });
-  const again = button('다시 하기',restart,'blue');
-  root.append(tabs,tally,status,grid,again);
-  body.replaceChildren(root);
+export function playTicTacToe({board,turn},index) {
+  if (!turn || board[index] !== 0) return null;
+  const next = [...board];
+  next[index] = turn;
+  const winner = winLine(next) ? turn : 0;
+  return {board:next,turn:winner || !free(next).length ? 0 : 3-turn,winner,last:index+1};
+}
 
-  function render() {
-    const line = winLine(board);
-    const names = mode === 'ai' ? ['무','나','AI'] : ['무','✕','○'];
-    for (const tab of tabs.children) tab.setAttribute('aria-pressed',String(tab.dataset.mode === mode));
-    tally.replaceChildren(...[1,0,2].map(side => {
-      const box = element('span');
-      box.append(element('small',names[side]),element('b',score[mode][side]));
-      return box;
-    }));
-    cells.forEach((cell,index) => {
-      cell.textContent = MARKS[board[index]];
-      cell.dataset.mark = board[index];
-      cell.classList.toggle('win',Boolean(line?.includes(index)));
-      cell.setAttribute('aria-label',`${Math.floor(index/3)+1}줄 ${index%3+1}칸 ${MARKS[board[index]] || '빈 칸'}`);
-      cell.setAttribute('aria-disabled',String(!turn || Boolean(board[index]) || (mode === 'ai' && turn === 2)));
+export function tictactoe(context) {
+  const score = {ai:[0,0,0],local:[0,0,0]}; // 무승부, ✕ 승, ○ 승
+
+  function buildBoard(panel,{move}) {
+    const root = element('div',null,'stack ttt');
+    const tally = element('div',null,'ttt-score');
+    const status = element('p',null,'big-line');
+    status.setAttribute('role','status');
+    const grid = element('div',null,'ttt-board');
+    const cells = Array.from({length:9},(_,index) => {
+      const cell = button('',() => move(index));
+      grid.append(cell);
+      return cell;
     });
-    if (line) {
-      const winner = board[line[0]];
-      status.textContent = mode === 'ai' ? (winner === 1 ? '승리!' : 'AI 승') : `${MARKS[winner]} 승리!`;
-    } else status.textContent = !turn ? '무승부' : mode === 'ai' ? (turn === 1 ? '내 차례 ✕' : 'AI 차례 ○') : `${MARKS[turn]} 차례`;
+    root.append(tally,status,grid);
+    panel.replaceChildren(root);
+
+    return state => {
+      const {board,turn,winner,code,side,ready,closed,mode} = state;
+      const versus = mode === 'ai', waiting = code && !ready;
+      const line = winLine(board);
+      const names = versus ? ['무','나','AI'] : ['무','✕','○'];
+      if (score[mode]) {
+        if (!turn) score[mode][winner]++; // 한 판이 끝날 때 한 번만 그려집니다.
+        tally.replaceChildren(...[1,0,2].map(who => {
+          const box = element('span');
+          box.append(element('small',names[who]),element('b',score[mode][who]));
+          return box;
+        }));
+      }
+      const mine = versus ? 1 : side;
+      status.textContent = roomNote(state,who => MARKS[who]) + (closed && turn ? '대전이 종료됐어요.'
+        : waiting ? '상대 기다리는 중…'
+        : versus || code ? (turn ? (turn === mine ? '내 차례' : versus ? 'AI 차례' : '상대 차례') : !winner ? '무승부' : winner === mine ? '승리!' : versus ? 'AI 승' : '상대 승')
+        : turn ? `${MARKS[turn]} 차례` : winner ? `${MARKS[winner]} 승리!` : '무승부');
+      grid.hidden = Boolean(waiting);
+      const playable = !closed && !waiting && turn && (!(versus || code) || turn === mine);
+      cells.forEach((cell,index) => {
+        cell.textContent = MARKS[board[index]];
+        cell.dataset.mark = board[index];
+        cell.classList.toggle('win',Boolean(line?.includes(index)));
+        cell.setAttribute('aria-label',`${Math.floor(index/3)+1}줄 ${index%3+1}칸 ${MARKS[board[index]] || '빈 칸'}`);
+        cell.setAttribute('aria-disabled',String(!playable || Boolean(board[index])));
+      });
+    };
   }
-  function put(index) {
-    board[index] = turn;
-    const won = winLine(board);
-    if (won || !free(board).length) {
-      const winner = won ? turn : 0;
-      turn = 0;
-      score[mode][winner]++;
-      render();
-      if (mode === 'ai' && winner === 1) complete();
-      return;
-    }
-    turn = 3-turn;
-    render();
-  }
-  function play(index) {
-    if (!turn || board[index] || (mode === 'ai' && turn === 2)) return;
-    put(index);
-    if (mode === 'ai' && turn === 2) timer = setTimeout(() => put(aiMove(board)),THINK);
-  }
-  function restart() {
-    clearTimeout(timer);
-    board = Array(9).fill(0);
-    turn = 1;
-    render();
-  }
-  signal.addEventListener('abort',() => clearTimeout(timer),{once:true});
-  restart();
-  cells[4].focus({preventScroll:true});
+
+  boardRoom(context,{
+    name:'ttt',
+    first:() => ({board:Array(9).fill(0),turn:1,winner:0}),
+    play:playTicTacToe,
+    ai:state => playTicTacToe(state,aiMove(state.board)),
+    buildBoard,
+    intro:(_,start) => start('ai'),
+    // 한 컴퓨터 2인은 연습용이고, AI나 온라인 상대를 이기면 이수입니다.
+    counts:({mode,winner,side}) => mode !== 'local' && winner === (mode === 'ai' ? 1 : side)
+  });
 }
