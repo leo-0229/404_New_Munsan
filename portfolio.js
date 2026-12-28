@@ -101,7 +101,7 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
       frame.allowFullscreen = true;
       viewer.replaceChildren(head,frame);
     } else {
-      viewer.replaceChildren(head,element('p','이 PC(로컬 실행)에서는 PPT 미리보기가 열리지 않아요. 배포된 사이트에서 보거나 「파일 받기」로 확인해 주세요.','muted'));
+      viewer.replaceChildren(head,element('p','이 PC(로컬 실행)에서는 PPT 미리보기가 열리지 않아요. 배포된 사이트에서 확인해 주세요.','muted'));
     }
     viewer.hidden = false;
     viewer.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -119,12 +119,6 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
 
     const links = element('div',null,'row');
     links.append(button('슬라이드 보기',() => open(item),'blue'));
-    if (item.file) {
-      const download = element('a',/\.pptx$/i.test(item.file) ? 'PPT 받기' : '파일 받기','button');
-      download.href = item.file;
-      download.download = '';
-      links.append(download);
-    }
     box.append(links);
 
     const form = element('form',null,'stack portfolio-form');
@@ -219,4 +213,6 @@ export function portfolio({body,signal,api,currentUser,report,complete}) {
     }
   }
   void load();
+  // 포트폴리오가 하나뿐이면 누르지 않아도 슬라이드가 바로 보입니다.
+  if (portfolios.length === 1 && portfolios[0].slides) openSlides(portfolios[0]);
 }
