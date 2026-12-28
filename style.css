@@ -266,7 +266,7 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-picks{display:grid;gap:6px;margin-top:8px}.desk-picks .row{gap:8px}.desk-picks button{min-height:46px;font-size:1.05rem}.desk-picks button i{margin-left:6px;font:700 .78rem var(--mono);opacity:.65}.desk-list li.pending>.blue{min-height:72px;padding-inline:26px;font-size:1.25rem}
 .desk-last{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px;padding:10px 14px;border-radius:12px;background:#e6f5ec;color:#1f6a3f;font-weight:800}.desk-last[hidden],.desk-tools[hidden],.desk-items[hidden]{display:none}
 .pin-field{display:flex;gap:8px}.pin-field input{flex:1;min-width:0}
-.desk-picks small{min-width:76px;font-weight:800;color:#a3243e}
+.desk-picks small{min-width:76px;font-weight:800;color:#a3243e}.desk-picks small.done{color:#1f6a3f}
 .desk-picks button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .desk-give{display:grid;grid-template-columns:1.2fr .6fr 1fr 1.4fr 1.4fr auto;gap:10px;align-items:end}
 .desk-log{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}

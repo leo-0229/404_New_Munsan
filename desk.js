@@ -72,7 +72,7 @@ function owedOf(person) {
   return owed;
 }
 
-// 맛은 많이 남은 것부터 미리 골라 둡니다. 학생이 다른 맛을 원할 때만 바꾸면 됩니다.
+// 마이쮸 맛은 학생에게 물어보고 직접 고릅니다. 나머지는 많이 남은 것부터 미리 골라 둡니다.
 function chosenOf(person) {
   const saved = picks.get(person.id) ?? {};
   const chosen = {};
@@ -81,7 +81,7 @@ function chosenOf(person) {
     const list = [];
     const add = item => { list.push(item); room.set(item,room.get(item)-1); };
     for (const item of count ? (saved[grp] ?? []).slice(-count) : []) if (room.get(item) > 0) add(item);
-    while (list.length < count) add([...room].reduce((most,next) => next[1] > most[1] ? next : most)[0]);
+    while (grp !== 'maichew' && list.length < count) add([...room].reduce((most,next) => next[1] > most[1] ? next : most)[0]);
     chosen[grp] = list;
   }
   picks.set(person.id,chosen);
@@ -92,16 +92,18 @@ function chosenOf(person) {
 function picker(person) {
   const box = element('div',null,'desk-picks');
   const chosen = chosenOf(person);
+  const owed = owedOf(person);
   for (const [grp,list] of Object.entries(chosen)) {
-    const count = list.length;
+    const count = owed[grp];
     const row = element('div',null,'row');
-    row.append(element('small',`${data.groups.find(group => group.grp === grp).label} ${count}개`));
+    row.append(element('small',`${data.groups.find(group => group.grp === grp).label} ${list.length}/${count}`,list.length === count ? 'done' : ''));
     for (const snack of data.snacks.filter(snack => snack.grp === grp)) {
       const mine = list.filter(item => item === snack.item).length;
       const chip = button(snack.label.replace('마이쮸 ','') + (mine > 1 ? ` ×${mine}` : ''),() => {
         if (!count) return;
         picks.set(person.id,{...chosen,[grp]:[...list,snack.item].slice(-count)});
         render();
+        if ($('#desk-search').value) $('#desk-search').focus();
       });
       chip.append(element('i',String(snack.left)));
       chip.setAttribute('aria-pressed',String(mine > 0));
@@ -273,7 +275,13 @@ async function hand(person,action) {
   if (busy) return;
   const items = {};
   if (action === 'hand') {
-    for (const item of Object.values(chosenOf(person)).flat()) items[item] = (items[item] ?? 0) + 1;
+    const chosen = chosenOf(person);
+    for (const [grp,count] of Object.entries(owedOf(person))) {
+      if (chosen[grp].length === count) continue;
+      report(`${data.groups.find(group => group.grp === grp).label} 맛을 ${count}개 골라 주세요.`);
+      return;
+    }
+    for (const item of Object.values(chosen).flat()) items[item] = (items[item] ?? 0) + 1;
   } else if (!window.confirm(`${person.name}님에게 마지막으로 건넨 간식을 '안 받음'으로 되돌릴까요? 재고도 돌아와요.`)) return;
   busy = true;
   try {
