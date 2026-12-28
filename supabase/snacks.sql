@@ -1,7 +1,120 @@
--- 간식 재고(맛별) + 이수 간식 + 직접 지급 기록(선생님·특별 간식)
+-- 간식 재고(맛별) + 이수 간식 + 직접 지급 기록(선생님·특별 간식) + 새 체험(틱택토·10초 맞추기) + 헥스 9×9 + 별점만 남기기
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql, hex.sql, portfolio.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
 -- 여러 번 실행해도 안전합니다. 재고 수량은 처음 실행할 때만 넣습니다. rewards.sql이나 portfolio.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
+
+-- 0) 체험과 게임 규칙
+-- chance(문산의 하루)는 없어졌지만, 이미 완료한 학생의 기록이 남도록 목록에는 둡니다.
+alter table booth.experience_completions drop constraint if exists experience_completions_game_id_check;
+alter table booth.experience_completions add constraint experience_completions_game_id_check
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
+alter table booth.progress drop constraint if exists progress_game_id_check;
+alter table booth.progress add constraint progress_game_id_check
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
+
+-- 10초 맞추기 기록(ten): 10초와의 차이를 1/1000초로 저장합니다. 로또처럼 작을수록 높은 순위이고, 0이면 정확히 10.000초입니다.
+alter table booth.records drop constraint if exists records_game_check;
+alter table booth.records add constraint records_game_check check (game in ('typing','flight','lotto','ten'));
+do $patch$
+declare
+  definition text := pg_get_functiondef('public.booth_api(text,jsonb,text)'::regprocedure);
+  changed text;
+begin
+  if position('''ten''' in definition) = 0 then
+    changed := replace(definition,'or (game_name = ''lotto'' and points > 0 and accuracy_value is null)',
+      'or (game_name = ''lotto'' and points > 0 and accuracy_value is null)
+          or (game_name = ''ten'' and points between 0 and 60000 and accuracy_value is null)');
+    changed := replace(changed,'(game_name = ''lotto'' and excluded.score < old.score)','(game_name in (''lotto'',''ten'') and excluded.score < old.score)');
+    changed := replace(changed,'(game_name <> ''lotto'' and','(game_name not in (''lotto'',''ten'') and');
+    changed := replace(changed,'when x.game = ''lotto'' then','when x.game in (''lotto'',''ten'') then');
+    if (length(changed)-length(replace(changed,'''ten''',''))) / length('''ten''') <> 4 then
+      raise exception '10초 맞추기 기록을 추가하지 못했습니다. booth_api가 예상과 다릅니다.';
+    end if;
+    execute changed;
+  end if;
+  definition := pg_get_functiondef('public.booth_rank(text,integer)'::regprocedure);
+  if position('''ten''' in definition) = 0 then
+    changed := replace(definition,'when r.game = ''lotto'' then','when r.game in (''lotto'',''ten'') then');
+    if changed = definition then raise exception '10초 맞추기 랭킹을 추가하지 못했습니다. booth_rank가 예상과 다릅니다.'; end if;
+    execute changed;
+  end if;
+end $patch$;
+
+-- 포트폴리오: 별점만 있으면 되고 한 줄 피드백은 비워도 됩니다.
+alter table booth.portfolio_feedback drop constraint if exists portfolio_feedback_comment_check;
+alter table booth.portfolio_feedback add constraint portfolio_feedback_comment_check
+  check (comment = '' or char_length(comment) between 2 and 100);
+do $patch$
+declare
+  definition text := pg_get_functiondef('public.booth_portfolio(text,jsonb,text)'::regprocedure);
+  marker text := 'if char_length(note) not between 2 and 100 then';
+begin
+  if position(marker in definition) > 0 then
+    execute replace(definition,marker,'if note <> '''' and char_length(note) not between 2 and 100 then');
+  end if;
+end $patch$;
+
+-- 헥스 판을 11×11에서 9×9(81칸)로 줄입니다. 예전 크기의 방은 닫히고 새로 만들어야 합니다.
+alter table booth.hex_rooms drop constraint if exists hex_rooms_board_check;
+delete from booth.hex_rooms where cardinality(board) <> 81;
+alter table booth.hex_rooms alter column board set default array_fill(0,array[81]);
+alter table booth.hex_rooms add constraint hex_rooms_board_check check (cardinality(board) = 81);
+do $patch$
+declare
+  definition text := pg_get_functiondef('public.booth_hex(text,jsonb,text)'::regprocedure);
+begin
+  if position('array[121]' in definition) > 0 or position('between 1 and 121' in definition) > 0 then
+    definition := replace(definition,'array[121]','array[81]');
+    definition := replace(definition,'between 1 and 121','between 1 and 81');
+    definition := replace(definition,'(square-1) / 11','(square-1) / 9');
+    definition := replace(definition,'(square-1) % 11','(square-1) % 9');
+    definition := replace(definition,'swap_col*11','swap_col*9');
+    execute definition;
+  end if;
+end $patch$;
+-- 한 변에서 반대 변까지 side의 돌이 이어졌는지 너비 우선 탐색으로 확인합니다.
+create or replace function booth.hex_won(grid integer[], side integer)
+returns boolean language plpgsql immutable set search_path = '' as $$
+declare
+  seen boolean[] := array_fill(false,array[81]);
+  queue integer[] := '{}';
+  head integer := 1;
+  cell integer;
+  r integer;
+  c integer;
+  nr integer;
+  nc integer;
+  i integer;
+  k integer;
+  dr integer[] := array[-1,-1,0,0,1,1];
+  dc integer[] := array[0,1,-1,1,-1,0];
+begin
+  for i in 0..8 loop
+    cell := case when side = 1 then i else i*9 end;
+    if grid[cell+1] = side then
+      seen[cell+1] := true;
+      queue := queue || cell;
+    end if;
+  end loop;
+  while head <= coalesce(array_length(queue,1),0) loop
+    cell := queue[head];
+    head := head + 1;
+    r := cell / 9;
+    c := cell % 9;
+    if (side = 1 and r = 8) or (side = 2 and c = 8) then return true; end if;
+    for k in 1..6 loop
+      nr := r + dr[k];
+      nc := c + dc[k];
+      if nr between 0 and 8 and nc between 0 and 8
+         and not seen[nr*9+nc+1] and grid[nr*9+nc+1] = side then
+        seen[nr*9+nc+1] := true;
+        queue := queue || (nr*9+nc);
+      end if;
+    end loop;
+  end loop;
+  return false;
+end;
+$$;
 
 -- 1) 학생이 받을 간식은 종류(마이쮸/초코바)로만 기록하고, 맛은 도장 데스크에서 건넬 때 고릅니다.
 --    reward_items.stock은 이제 쓰지 않습니다. 실제 재고는 아래 booth.snacks입니다.
@@ -11,11 +124,13 @@ update booth.rewards set item = 'choco' where item = 'twix';
 delete from booth.reward_items where item = 'twix';
 
 -- complete(이수), typing_goal(타자 목표 타수), *_best(부스 최고 기록). start, complete_choco는 예전 규칙으로 쌓인 기록을 위해 남겨 둡니다.
+-- ten_perfect: 10초 맞추기에서 정확히 10.000초 → 페레로로쉐
+insert into booth.reward_items (item, label, stock) values ('special','페레로로쉐',0) on conflict do nothing;
 alter table booth.rewards drop constraint if exists rewards_kind_check;
 alter table booth.rewards add constraint rewards_kind_check
-  check (kind in ('start','complete','complete_choco','typing_goal','typing_best','flight_best'));
+  check (kind in ('start','complete','complete_choco','typing_goal','typing_best','flight_best','ten_perfect'));
 
--- 2) 실제 재고. special은 자동으로 주지 않고 직접 지급으로만 나갑니다.
+-- 2) 실제 재고. special(페레로로쉐)은 10.000초를 맞힌 학생과 직접 지급(최종 1등 등)으로만 나갑니다.
 create table if not exists booth.snacks (
   item text primary key,
   grp text not null check (grp in ('maichew','choco','special')),
@@ -107,7 +222,7 @@ declare
 begin
   visitor := booth.session_account(token);
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
-  if game_id is null or game_id not in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary') then
+  if game_id is null or game_id not in ('typing','flight','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten') then
     return jsonb_build_object('error','알 수 없는 체험입니다.');
   end if;
   insert into booth.experience_completions (session_key, game_id)
@@ -136,6 +251,8 @@ end $$;
 
 -- 기록 간식(초코바). 이수 간식과 별개이고, 같은 이유로는 계정당 한 번입니다. (rewards.sql의 함수를 대신합니다.)
 --   typing_goal: 타자 goal_speed타 이상 → 1개 / typing_best, flight_best: 부스 최고 기록 경신 → best_amount개
+--   ten_perfect: 10초 맞추기 정확히 10.000초(차이 0) → 페레로로쉐 1개. 10초 맞추기의 최고 기록에는 초코바가 없습니다.
+-- improved는 이번 점수가 내 최고 기록이 되었는지(처음 기록 포함)를 알려 줍니다.
 -- 기록이 없는 초반에 낮은 점수로 받아 가지 않도록, 최고 기록도 타자 goal_speed타·비행 flight_floor개는 넘어야 합니다.
 -- goal_speed를 바꾸면 typing.js의 TYPING_TREAT도, best_amount를 바꾸면 rank.html과 README의 안내도 같이 바꿔 주세요.
 create or replace function public.booth_record(token text, game text, score integer, accuracy integer default null)
@@ -146,6 +263,8 @@ declare
   best_amount constant integer := 3;
   visitor booth.accounts;
   previous integer;
+  mine integer;
+  lower_wins constant boolean := coalesce(game in ('lotto','ten'),false);
   saved jsonb;
   best boolean;
   worthy boolean;
@@ -154,12 +273,15 @@ begin
   visitor := booth.session_account(token);
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
   perform pg_advisory_xact_lock(hashtext('booth-best:' || coalesce(game,'')));
-  select max(r.score) into previous from booth.records r join booth.accounts a on a.id = r.account_id
+  select case when lower_wins then min(r.score) else max(r.score) end into previous
+    from booth.records r join booth.accounts a on a.id = r.account_id
     where r.game = booth_record.game and not a.disabled and not a.admin;
+  select r.score into mine from booth.records r where r.game = booth_record.game and r.account_id = visitor.id;
   saved := public.booth_api('record',jsonb_build_object('game',game,'score',score,'accuracy',accuracy),token);
   if saved ? 'error' then return saved; end if;
-  best := not visitor.admin and game in ('typing','flight') and score > coalesce(previous,0)
-    and (game = 'flight' or coalesce(accuracy,0) >= 85);
+  best := not visitor.admin and (
+    (game in ('typing','flight') and score > coalesce(previous,0) and (game = 'flight' or coalesce(accuracy,0) >= 85))
+    or (game = 'ten' and (previous is null or score < previous)));
   worthy := not visitor.admin and ((game = 'typing' and score >= goal_speed and coalesce(accuracy,0) >= 85)
     or (game = 'flight' and score >= flight_floor));
   if worthy and game = 'typing' and booth.grant_reward(visitor.id,'typing_goal','choco',1) then
@@ -168,7 +290,11 @@ begin
   if worthy and best and booth.grant_reward(visitor.id,game || '_best','choco',best_amount) then
     fresh := fresh || (game || '_best');
   end if;
-  return jsonb_build_object('best',best,'granted',cardinality(fresh) > 0,'previous',previous,
+  if not visitor.admin and game = 'ten' and score = 0 and booth.grant_reward(visitor.id,'ten_perfect','special',1) then
+    fresh := fresh || 'ten_perfect'::text;
+  end if;
+  return jsonb_build_object('best',best,'improved',mine is null or (case when lower_wins then score < mine else score > mine end),
+    'granted',cardinality(fresh) > 0,'previous',previous,
     'fresh',coalesce((select jsonb_agg(jsonb_build_object('kind',r.kind,'item',r.item,'label',i.label,'quantity',r.quantity) order by r.kind)
       from booth.rewards r join booth.reward_items i on i.item = r.item
       where r.account_id = visitor.id and r.kind = any(fresh)),'[]'::jsonb));
@@ -206,13 +332,13 @@ begin
     end if;
     if exists (select 1 from jsonb_each_text(coalesce(args->'picks','{}'::jsonb)) p
         left join booth.snacks s on s.item = p.key
-        where s.item is null or s.grp = 'special' or p.value::integer < 1) then
+        where s.item is null or p.value::integer < 1) then
       return jsonb_build_object('error','고른 간식을 다시 확인해 주세요.');
     end if;
     for owed in select g.grp, i.label,
         coalesce((select sum(r.quantity) from booth.rewards r
           where r.account_id = target.id and r.item = g.grp and r.handed_at is null),0)::integer as quantity
-      from (values ('maichew'),('choco')) g(grp) join booth.reward_items i on i.item = g.grp loop
+      from (values ('maichew'),('choco'),('special')) g(grp) join booth.reward_items i on i.item = g.grp loop
       select least(owed.quantity, greatest(0,sum(booth.snack_left(s.item))))::integer into need
         from booth.snacks s where s.grp = owed.grp;
       select coalesce(sum(p.value::integer),0)::integer into chosen
@@ -250,7 +376,7 @@ begin
     if booth.snack_left(snack.item) < amount then
       return jsonb_build_object('error',format('%s은(는) %s개 남았어요.',snack.label,booth.snack_left(snack.item)));
     end if;
-    if snack.grp <> 'special' and booth.group_free(snack.grp) < amount then
+    if booth.group_free(snack.grp) < amount then
       return jsonb_build_object('error',format('줄 선 학생 몫을 빼면 %s개까지 줄 수 있어요.',greatest(0,booth.group_free(snack.grp))));
     end if;
     insert into booth.handouts (item, quantity, source, recipient, note)
@@ -290,7 +416,7 @@ begin
     return coalesce((select jsonb_agg(x order by x.game, x.place) from (
       select r.id,r.game,r.score,r.accuracy,r.created_at,a.id as account_id,a.student_no,a.name,a.avatar,a.disabled,
         row_number() over (partition by r.game order by
-          case when r.game = 'lotto' then r.score else -r.score end, r.accuracy desc nulls last, r.created_at, r.id) as place
+          case when r.game in ('lotto','ten') then r.score else -r.score end, r.accuracy desc nulls last, r.created_at, r.id) as place
       from booth.records r join booth.accounts a on a.id = r.account_id where not a.admin) x),'[]'::jsonb);
   elsif action <> 'summary' then
     return jsonb_build_object('error','지원하지 않는 요청입니다.');
@@ -307,7 +433,7 @@ begin
         'left',booth.snack_left(s.item)) order by s.place) from booth.snacks s),
     'groups',(select jsonb_agg(jsonb_build_object('grp',i.item,'label',i.label,'free',booth.group_free(i.item),
         'owed',coalesce((select sum(r.quantity) from booth.rewards r where r.item = i.item and r.handed_at is null),0))
-        order by i.item desc) from booth.reward_items i where i.item in ('maichew','choco')),
+        order by array_position(array['maichew','choco','special'],i.item)) from booth.reward_items i where i.item in ('maichew','choco','special')),
     'people',coalesce((select jsonb_agg(x order by x.pending desc, x.latest desc) from (
       select a.id,a.student_no,a.name,a.avatar,
         (select count(*) from booth.progress p where p.account_id = a.id) as games,

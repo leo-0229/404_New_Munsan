@@ -6,10 +6,10 @@ begin;
 -- 1) 체험 목록에 portfolio, binary 추가
 alter table booth.experience_completions drop constraint if exists experience_completions_game_id_check;
 alter table booth.experience_completions add constraint experience_completions_game_id_check
-  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary'));
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
 alter table booth.progress drop constraint if exists progress_game_id_check;
 alter table booth.progress add constraint progress_game_id_check
-  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary'));
+  check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
 
 -- 2) 이수 조건: 서로 다른 체험 6개 이상 + 필수 체험 3개(typing, quiz, portfolio) 모두
 create or replace function booth.is_complete(person uuid)
@@ -75,7 +75,7 @@ create table if not exists booth.portfolio_feedback (
   account_id uuid not null references booth.accounts on delete cascade,
   portfolio_id text not null check (portfolio_id ~ '^[a-z0-9-]{1,40}$'),
   rating integer not null check (rating between 1 and 5),
-  comment text not null check (char_length(comment) between 2 and 100),
+  comment text not null check (comment = '' or char_length(comment) between 2 and 100),
   created_at timestamptz not null default now(),
   primary key (account_id, portfolio_id)
 );
@@ -100,7 +100,7 @@ begin
     if score is null or score not between 1 and 5 then
       return jsonb_build_object('error','별점을 1~5개 중에서 골라 주세요.');
     end if;
-    if char_length(note) not between 2 and 100 then
+    if note <> '' and char_length(note) not between 2 and 100 then
       return jsonb_build_object('error','피드백을 2~100자로 적어 주세요.');
     end if;
     insert into booth.portfolio_feedback as f (account_id, portfolio_id, rating, comment)

@@ -1,11 +1,9 @@
 import {client,connectionHint,request,watchRoom} from './db.js';
-import {games,launchGame,JUST_FOR_FUN} from './games.js';
-import {omok} from './omok.js';
-import {hex} from './hex.js';
-import {portfolio} from './portfolio.js';
+import {games,launchGame} from './games.js';
+import {banner,clearEffects,confetti,stamp} from './fx.js';
 import {renderAdmin} from './admin.js';
 import {button,element,recordNames,scoreText} from './ui.js';
-import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText} from './passport.js';
+import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const modal = $('#modal');
@@ -45,6 +43,7 @@ function openModal(title) {
   controller?.abort();
   controller = new AbortController();
   body.replaceChildren();
+  clearEffects(modal);
   modal.classList.remove('game-modal');
   gameGoal.hidden = true;
   gameCompletion.hidden = true;
@@ -95,10 +94,11 @@ function updateProgress() {
   const progress = progressOf(completedGames);
   const count = progress.count;
   const treats = rewardText(pendingRewards(profile.rewards));
-  $('#experience-progress').textContent = `체험 완료 ${count}개 · ${progressText(progress)}` + (treats ? ` · 도장 데스크에서 받을 간식: ${treats}` : '');
+  $('#experience-progress').textContent = `${progressText(progress)}` + (treats ? ` · 받을 간식 ${treats}` : '');
+  $('#experience-count').textContent = `${progress.steps}/${REQUIRED}`;
   $('#guest-progress').textContent = progress.complete
-    ? `체험 ${count}개 완료 · 이수! 방명록을 남길 수 있어요.`
-    : `체험을 ${progress.left}개 더 완료해 주세요.` + (progress.missing.length ? ` 필수: ${progress.missing.join(', ')}` : '');
+    ? '이수 완료!'
+    : progressText(progress);
   $('#guest-sign').disabled = guestBusy || !user || user.admin || !progress.complete;
   for (const card of document.querySelectorAll('.game-card')) {
     const done = completedGames.has(card.dataset.game);
@@ -254,45 +254,73 @@ setInterval(() => {
   void refreshOnline();
 },20000);
 
-async function save(game,score,accuracy) {
-  if (!user) {
-    openLogin();
-    return false;
-  }
+const treatReasons = {typing_goal:'목표 타수 달성!',typing_best:'부스 1등!',flight_best:'부스 1등!',ten_perfect:'정확히 10.000초!'};
+// 게임이 끝날 때마다 저절로 부릅니다. 서버는 내 최고 기록일 때만 바꿔 저장합니다. 실패하면 한 번 더 시도합니다.
+async function save(game,score,accuracy,retry = true) {
+  if (!user) return false;
   const actor = user;
-  const signal = controller?.signal;
   try {
     const result = await api('record',{game,score,accuracy},actor);
     if (user !== actor) return true;
     const treats = rewardText(result?.fresh ?? []);
+    const text = scoreText({game,score,accuracy});
     if (treats) {
-      report(`${result.best ? '부스 최고 기록 달성!' : '목표 타수 달성!'} 도장 데스크에서 ${treats}를 받아 가세요.`,8000);
+      report(`${result.fresh.map(reward => treatReasons[reward.kind]).filter(Boolean).join(' ')} ${treats} → 도장 데스크`,8000);
       void loadMe();
-    } else if (result?.best) report('부스 최고 기록 달성!');
-    else if (!signal?.aborted) report('개인 최고 기록을 공유 랭킹에 반영했습니다.');
+    } else if (result?.best) report(`부스 1등! ${text}`);
+    else if (result?.improved) report(`내 최고 기록 ${text}`);
     return true;
   } catch (error) {
-    if (user === actor && !signal?.aborted) report(error.message);
+    if (user !== actor || error.expired) return false;
+    if (retry) {
+      await new Promise(resolve => setTimeout(resolve,2000));
+      return user === actor ? save(game,score,accuracy,false) : false;
+    }
+    report('기록 저장 실패 · ' + error.message);
     return false;
   }
 }
 
-for (const [id,icon,title,goal,color] of games) {
+for (const [id,icon,title,goal,unit,color] of games) {
   const card = button(null,() => {
     if (!user) { openLogin(); return; }
     const actor = user;
     const signal = openModal(title);
     modal.classList.add('game-modal');
     gameGoal.hidden = false;
-    gameGoal.textContent = (JUST_FOR_FUN.has(id) ? '' : '완료 조건 · ') + goal;
-    if (completedGames.has(id)) {
+    gameGoal.replaceChildren(element('b',goal),element('span',unit));
+    let shown = false;
+    // 끝난 뒤의 확인 칸. 도장을 찍으면서(처음이면) 바로 나갑니다.
+    function finishBar(big,small,first) {
+      const leave = button(first ? '도장 찍고 나가기' : '확인 · 나가기',async () => {
+        leave.disabled = true;
+        if (first) await stamp(modal,stampName(id));
+        if (signal.aborted) return;
+        closeModal();
+        if (first && progressOf(completedGames).complete) $('#guestbook').scrollIntoView({behavior:'smooth',block:'center'});
+      },'blue');
+      const text = element('div',null,'finish-text');
+      text.append(element('strong',big));
+      if (small) text.append(element('span',small));
       gameCompletion.hidden = false;
-      gameCompletion.textContent = '✓ 완료한 체험';
+      gameCompletion.replaceChildren(text,leave);
     }
-    async function complete() {
-      if (JUST_FOR_FUN.has(id) || actor !== user || actor.admin || completedGames.has(id) || pendingGames.has(id)) return;
+    // playing: 아직 플레이 중이면 축하 글자는 위에 작게, 확인 칸은 화면을 가리지 않게 제목 옆에 둡니다.
+    async function complete({playing = false} = {}) {
+      if (signal.aborted) playing = false;
+      else {
+        gameCompletion.classList.toggle('playing',playing);
+        if (playing) $('#close').before(gameCompletion);
+        else if (gameCompletion.parentElement !== modal) body.after(gameCompletion);
+      }
+      if (actor !== user || actor.admin || pendingGames.has(id)) return;
+      if (completedGames.has(id)) {
+        if (!shown && !signal.aborted) { shown = true; finishBar('성공!','',false); }
+        return;
+      }
       pendingGames.add(id);
       try {
+        const before = progressOf(completedGames).complete;
         const result = await api('experience_complete',{game:id},actor);
         if (actor !== user) return;
         completedGames.add(id);
@@ -300,40 +328,40 @@ for (const [id,icon,title,goal,color] of games) {
         updateProgress();
         const progress = progressOf(completedGames);
         const treats = rewardText(result?.fresh ?? []);
-        const message = (progress.complete
-          ? `✓ 도장 쾅! 체험 ${progress.count}개 완료 · 이수했어요.`
-          : `✓ 도장 쾅! ${progressText(progress)} 남았어요.`)
-          + (treats ? ` 도장 데스크에서 ${treats}를 받아 가세요!` : '');
-        if (!signal.aborted) {
-          gameCompletion.hidden = false;
-          gameCompletion.textContent = message;
-        } else report(message);
+        const passed = progress.complete && !before;
+        const big = passed ? '이수!' : '체험 완료!';
+        const small = (passed || progress.complete ? `체험 ${progress.count}개` : progressText(progress)) + (treats ? ` · ${treats} → 도장 데스크` : '');
+        const host = signal.aborted ? document.body : modal;
+        if (passed) {
+          banner(host,'이수!',treats ? `${treats} → 도장 데스크` : `체험 ${progress.count}개 완료`,{duration:3400,grand:true,playing});
+          confetti(host,{count:260,duration:3600});
+        } else {
+          banner(host,progress.complete ? `체험 ${progress.count}개` : `${progress.steps} / ${REQUIRED}`,`${title} 완료`,{playing});
+          confetti(host,{count:90,duration:1800});
+        }
+        if (!signal.aborted) { shown = true; finishBar(big,small,true); }
+        else report(`${big} ${small}`);
       } catch (error) {
         if (actor !== user) return;
         if (signal.aborted) { report(error.message); return; }
         gameCompletion.hidden = false;
-        gameCompletion.replaceChildren(element('span',error.message,'error'),button('완료 다시 저장',complete));
+        gameCompletion.replaceChildren(element('span',error.message,'error'),button('완료 다시 저장',() => complete()));
       } finally { if (actor === user) pendingGames.delete(id); }
     }
-    const context = {body,signal,save,api,watchRoom,currentUser:() => user,report,live:Boolean(client),complete};
-    if (id === 'omok') omok(context);
-    else if (id === 'hex') hex(context);
-    else if (id === 'portfolio') portfolio(context);
-    else launchGame(id,context);
+    launchGame(id,{body,signal,save,api,watchRoom,currentUser:() => user,report,complete});
   },'game-card');
   card.dataset.game = id;
   card.style.setProperty('--chip',color);
   const glyph = element('i',icon);
   glyph.setAttribute('aria-hidden','true');
-  const text = element('span');
-  const done = element('span','✓ 완료','game-done');
-  done.hidden = true;
   const name = element('strong',title);
   if (isMandatory(id)) name.append(element('em','필수','game-required'));
-  text.append(name,element('small',goal),done);
-  const arrow = element('b','↗');
-  arrow.setAttribute('aria-hidden','true');
-  card.append(glyph,text,arrow);
+  const target = element('span',null,'game-target');
+  target.append(element('b',goal),element('small',unit));
+  const done = element('span','✓','game-done');
+  done.setAttribute('aria-label','완료');
+  done.hidden = true;
+  card.append(glyph,done,name,target);
   $('#game-list').append(card);
 }
 

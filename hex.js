@@ -1,9 +1,9 @@
 // 1:1 헥스: 빨강은 위↔아래, 파랑은 왼쪽↔오른쪽 변을 자기 돌로 먼저 이으면 승리합니다.
 // 진행 방식(빠른 매칭 · 한 PC 2인 · 방 코드)은 오목과 같습니다.
-const SIZE = 11;
+const SIZE = 9; // 바꾸면 supabase/snacks.sql과 hex.sql의 판 크기도 같이 바꿔야 합니다.
 const CELLS = SIZE * SIZE;
-const CENTER = 60;
-const COLUMNS = 'ABCDEFGHIJK';
+const CENTER = 40;
+const COLUMNS = 'ABCDEFGHI';
 const NEIGHBORS = [[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0]];
 const color = side => side === 1 ? '빨강' : '파랑';
 const goal = side => side === 1 ? '위↔아래' : '왼쪽↔오른쪽';
@@ -61,7 +61,7 @@ export function swapHex(state) {
 }
 
 export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
-  body.innerHTML = '<div class="omok-layout"><div class="stack omok-lobby"><p>빨강은 위·아래, 파랑은 왼쪽·오른쪽 변을 자기 돌로 먼저 이으면 승리합니다. 헥스에는 무승부가 없어요. 빨강이 첫 돌을 두면 파랑은 한 번 <b>스왑</b>할 수 있어요. 그 돌을 대각선 대칭 자리의 파랑 돌로 가져오고 빨강 차례가 됩니다.</p><button class="blue" data-quick>빠른 매칭</button><button data-local>한 PC에서 2인 대전</button><button data-create>방 코드 만들기</button><form><label>방 코드<input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><button>코드로 참가</button></form></div><div data-play class="stack omok-play"></div></div>';
+  body.innerHTML = '<div class="omok-layout"><div class="stack omok-lobby"><button data-guide>가이드</button><button class="blue" data-quick>빠른 매칭</button><button data-local>2인 (한 PC)</button><button data-create>방 만들기</button><form><label>방 코드<input name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label><button>참가</button></form></div><div data-play class="stack omok-play"></div></div>';
   const panel = body.querySelector('[data-play]');
   const lobby = body.querySelector('.omok-lobby');
   const quick = lobby.querySelector('[data-quick]');
@@ -71,8 +71,7 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
   let generation = 0;
   let cleanup = () => {};
   let leavingRoom;
-  const startMessage = '빠른 매칭은 먼저 기다리고 있는 상대에게 연결합니다.';
-  panel.textContent = startMessage;
+  const guideButton = lobby.querySelector('[data-guide]');
   function reset() {
     generation++;
     leavingRoom = cleanup() ?? leavingRoom;
@@ -97,7 +96,7 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     svg.setAttribute('viewBox',`0 0 ${width.toFixed(1)} ${height.toFixed(1)}`);
     svg.setAttribute('class','hex-board');
     svg.setAttribute('role','group');
-    svg.setAttribute('aria-label','11×11 헥스판');
+    svg.setAttribute('aria-label',`${SIZE}×${SIZE} 헥스판`);
     // 변 표시: 위·아래 빨강, 왼쪽·오른쪽 파랑
     const edge = (points,side) => {
       const line = document.createElementNS(SVG,'polyline');
@@ -166,7 +165,7 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     const swap = document.createElement('button');
     swap.type = 'button';
     swap.className = 'blue';
-    swap.textContent = '스왑하기 (빨강 첫 돌 가져오기)';
+    swap.textContent = '스왑 (빨강 첫 돌 가져오기)';
     swap.hidden = true;
     swap.onclick = () => onSwap();
     panel.replaceChildren(status,svg,legend,swap);
@@ -175,12 +174,12 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
       const {board,turn,winner,last,code,side,ready,closed,mode} = state;
       const waiting = code && !ready;
       const note = code
-        ? `${mode === 'quick' ? '빠른 매칭' : '방 ' + code} · 내 돌 ${color(side)}(${goal(side)}) · `
-        : '한 PC 대전 · ';
+        ? `${mode === 'quick' ? '빠른 매칭' : '방 ' + code} · 나 ${color(side)}(${goal(side)}) · `
+        : '';
       const phase = closed ? '대전이 종료됐어요.'
-        : waiting ? '상대를 기다리고 있어요.'
-        : canSwap(state) ? '파랑 차례 · 착수하거나 스왑할 수 있어요'
-        : turn ? `${color(turn)} 차례` + (state.swapped || (board.filter(Boolean).length === 1 && board.includes(2)) ? ' · 파랑이 스왑했어요' : '') : winner ? `${color(winner)} 승리!` : '대전 종료';
+        : waiting ? '상대 기다리는 중…'
+        : canSwap(state) ? '파랑 차례 · 두기 / 스왑'
+        : turn ? `${color(turn)} 차례` + (state.swapped || (board.filter(Boolean).length === 1 && board.includes(2)) ? ' · 스왑됨' : '') : winner ? `${color(winner)} 승리!` : '대전 종료';
       status.textContent = note + phase;
       svg.style.display = waiting ? 'none' : '';
       legend.hidden = Boolean(waiting);
@@ -202,6 +201,56 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
       } else mark.style.display = 'none';
     };
   }
+
+  // 가이드: 진짜 판 위에 네 장면을 차례로 보여 줍니다.
+  function guide(step = 0) {
+    reset();
+    const at = (row,col) => row*SIZE+col;
+    const place = (red,blue = []) => {
+      const board = Array(CELLS).fill(0);
+      for (const index of red) board[index] = 1;
+      for (const index of blue) board[index] = 2;
+      return board;
+    };
+    const path = [at(0,5),at(1,5),at(2,4),at(3,4),at(4,3),at(5,3),at(6,3),at(7,2),at(8,2)];
+    const wall = [at(1,3),at(3,2),at(3,5),at(5,2),at(5,4),at(6,1),at(7,3),at(2,6)];
+    const first = at(2,5);
+    const scenes = [
+      ['내 색 두 변 잇기','빨강 위↔아래 · 파랑 왼쪽↔오른쪽',{board:place([]),turn:1}],
+      ['한 칸 = 6방향','맞닿으면 연결',{board:place([at(4,4),...NEIGHBORS.map(([r,c]) => at(4+r,4+c))]),turn:2,last:at(4,4)+1}],
+      ['먼저 이으면 승리','무승부 없음',{board:place(path,wall),turn:0,winner:1}],
+      ['스왑: 빨강 첫 돌','파랑이 가져올 수 있음 · 딱 한 번',{board:place([first]),turn:2,last:first+1}],
+      ['스왑 뒤','대각선 맞은편 · 파랑 돌로 바뀜',swapHex({board:place([first]),turn:2})]
+    ];
+    const [big,small,state] = scenes[step];
+    const render = buildBoard(() => {},() => {});
+    render(state);
+    for (const node of panel.querySelectorAll('[role=status],.hex-legend,.blue')) node.remove();
+    for (const cell of panel.querySelectorAll('.hex-cell')) {
+      cell.setAttribute('aria-disabled','true');
+      cell.setAttribute('tabindex','-1');
+    }
+    const head = document.createElement('div');
+    head.className = 'hex-guide';
+    head.setAttribute('role','status');
+    head.innerHTML = `<small>${step+1} / ${scenes.length}</small><strong>${big}</strong><span>${small}</span>`;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const back = document.createElement('button');
+    back.textContent = '← 이전';
+    back.disabled = step === 0;
+    back.onclick = () => guide(step-1);
+    const next = document.createElement('button');
+    next.className = 'blue';
+    const final = step === scenes.length-1;
+    next.textContent = final ? '2인 시작' : '다음 →';
+    next.onclick = () => final ? local.onclick() : guide(step+1);
+    row.append(back,next);
+    panel.prepend(head);
+    panel.append(row);
+    if (step) next.focus({preventScroll:true});
+  }
+  guideButton.onclick = () => guide();
 
   local.onclick = () => {
     reset();
@@ -225,8 +274,8 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     const leaving = reset();
     const version = generation;
     const actor = currentUser();
-    panel.textContent = action === 'quick' ? '빠른 매칭을 시작하는 중…' : '온라인 방에 연결하는 중…';
-    for (const control of [quick,local,create,form.querySelector('button')]) control.disabled = true;
+    panel.textContent = action === 'quick' ? '상대 찾는 중…' : '연결 중…';
+    for (const control of [guideButton,quick,local,create,form.querySelector('button')]) control.disabled = true;
     let room;
     try {
       await leaving;
@@ -236,9 +285,14 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
       if (version === generation) panel.textContent = error.message;
       return;
     } finally {
-      for (const control of [quick,local,create,form.querySelector('button')]) control.disabled = false;
+      for (const control of [guideButton,quick,local,create,form.querySelector('button')]) control.disabled = false;
     }
     const id = room.id;
+    if (version === generation && room.board.length !== CELLS) {
+      void api('hex_leave',{id},actor).catch(() => {});
+      panel.textContent = '운영자가 최신 SQL(snacks.sql)을 실행하면 온라인 대전을 할 수 있어요.';
+      return;
+    }
     const leave = () => api('hex_leave',{id},actor).catch(() => {});
     if (version !== generation) { leave(); return; }
     let moving = false;
@@ -261,7 +315,7 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     });
     const exit = document.createElement('button');
     exit.textContent = '방 나가기';
-    exit.onclick = () => { reset(); panel.textContent = startMessage; quick.focus(); };
+    exit.onclick = () => { guide(); quick.focus(); };
     panel.append(exit);
 
     function sync(next) {
@@ -293,4 +347,5 @@ export function hex({body,signal,api,watchRoom,currentUser,report,complete}) {
     event.preventDefault();
     void enter('join',{code:new FormData(form).get('code')});
   };
+  guide();
 }

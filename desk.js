@@ -1,5 +1,5 @@
 import {client,connectionHint,request} from './db.js';
-import {button,element} from './ui.js';
+import {button,element,recordNames,scoreText} from './ui.js';
 import {pendingRewards,rewardText,STAMPS} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
@@ -54,7 +54,7 @@ async function load() {
   }
 }
 
-const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고'};
+const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고',ten_perfect:'10초 정확히'};
 // 8초마다 목록을 다시 그려도 고른 맛이 남도록 학생별로 보관합니다.
 const picks = new Map();
 
@@ -128,7 +128,7 @@ function render() {
       if (!value.trim() || !Number.isInteger(left) || left < 0) { report('0 이상의 정수로 입력해 주세요.'); return; }
       try { await desk('count',{item:item.item,left}); await load(); } catch (error) { report(error.message); }
     },'small');
-    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 직접 지급만' : '')),edit);
+    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 10.000초, 최종 1등용' : '')),edit);
     return box;
   }));
   for (const control of document.querySelectorAll('[data-tab]')) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));
@@ -221,10 +221,7 @@ function renderRecords() {
   if (!extra) { box.replaceChildren(element('p','불러오는 중…','muted')); return; }
   box.replaceChildren();
   box.classList.add('desk-records');
-  const titles = {typing:'타자 연습',flight:'플래피 비행',lotto:'로또 1등까지'};
-  const format = record => record.game === 'typing' ? `${record.score}타/분 · 정확도 ${record.accuracy}%`
-    : record.game === 'flight' ? `${record.score}개 통과` : `${record.score.toLocaleString('ko-KR')}회`;
-  for (const [game,title] of Object.entries(titles)) {
+    for (const [game,title] of Object.entries(recordNames)) {
     const records = extra.filter(record => record.game === game && matches(record));
     box.append(element('h3',`${title} · ${records.length}명`));
     for (const record of records.slice(0,30)) {
@@ -232,7 +229,7 @@ function renderRecords() {
       const who = element('div',null,'desk-who');
       const name = element('strong',`${record.place}위 · ${record.student_no} ${record.name}`);
       if (record.disabled) name.append(badge('비활성',true));
-      who.append(name,element('small',format(record),'muted'));
+      who.append(name,element('small',scoreText(record),'muted'));
       const actions = element('div',null,'row');
       actions.append(
         button('기록 삭제',() => adminAction('record_delete',{id:record.id},`${record.name}님의 ${title} 기록을 지울까요?`,'기록을 지웠어요.'),'small'),

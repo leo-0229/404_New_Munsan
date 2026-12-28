@@ -4,6 +4,7 @@ export const TETRIS_GOAL = 5;
 const COLUMNS = 10;
 const ROWS = 18;
 const CELL = 40;
+const CLEAR_TIME = 380; // 줄이 사라지는 효과 시간(ms)
 const SHAPES = [
   {color:'#64d5ee',cells:[[0,0],[1,0],[2,0],[3,0]]},
   {color:'#ffca6a',cells:[[0,0],[1,0],[0,1],[1,1]]},
@@ -21,12 +22,14 @@ function dimensions(cells) {
   return {width:Math.max(...cells.map(([x]) => x))+1,height:Math.max(...cells.map(([,y]) => y))+1};
 }
 
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function tetris({body,signal,complete}) {
   body.innerHTML = `<div class="tetris-layout">
     <div class="tetris-play">
       <div class="tetris-well">
         <canvas width="400" height="720" tabindex="0" aria-label="블록 드롭 게임판"></canvas>
-        <div class="tetris-overlay"><strong role="status" data-title>게임 시작</strong><p data-note>방향키 또는 아래 버튼으로 조작하세요.</p><button class="blue" data-play>시작하기</button></div>
+        <div class="tetris-overlay"><strong role="status" data-title>게임 시작</strong><p data-note>방향키 · 아래 버튼</p><button class="blue" data-play>시작하기</button></div>
       </div>
       <div class="tetris-touch" aria-label="게임 조작">
         <button data-action="left" aria-label="왼쪽 이동" disabled>←</button>
@@ -59,6 +62,7 @@ export function tetris({body,signal,complete}) {
   const emptyRow = () => Array(COLUMNS).fill(null);
   let grid = Array.from({length:ROWS},emptyRow);
   let bag = [],current,upcoming,mode = 'ready',score = 0,lines = 0,level = 1,nextFall = 0,frame = 0;
+  let clearing = null, sparks = [], popup = null, lastTick = 0; // 줄 지우기 효과
 
   function takeShape() {
     if (!bag.length) {
@@ -83,6 +87,7 @@ export function tetris({body,signal,complete}) {
     if (!fits(current.cells,current.x,current.y)) {
       current = null;
       setMode('over');
+      if (lines >= TETRIS_GOAL) complete();
     }
     drawPreview();
   }
@@ -91,14 +96,28 @@ export function tetris({body,signal,complete}) {
   }
   function lock() {
     for (const [x,y] of current.cells) grid[current.y+y][current.x+x] = current.color;
-    const remaining = grid.filter(row => row.some(block => block === null));
-    const cleared = ROWS-remaining.length;
-    grid = [...Array.from({length:cleared},emptyRow),...remaining];
+    const full = grid.flatMap((row,y) => row.every(Boolean) ? [y] : []);
+    if (!full.length) { spawn(); scheduleFall(); return; }
+    // 꽉 찬 줄은 효과를 보여 준 뒤에 지웁니다. 그동안은 움직일 블록이 없습니다.
+    current = null;
+    const now = performance.now();
+    clearing = {rows:full,start:now,until:now+(calm() ? 120 : CLEAR_TIME)};
+    if (calm()) return;
+    popup = {text:full.length > 1 ? `${full.length}줄!` : '1줄',y:(full[0]+full.length/2)*CELL,start:now};
+    for (const y of full) for (let x = 0; x < COLUMNS; x++) for (let i = 0; i < 3; i++) {
+      sparks.push({x:(x+.5)*CELL,y:(y+.5)*CELL,vx:(Math.random()-.5)*420,vy:-Math.random()*320,life:1,color:grid[y][x]});
+    }
+  }
+  function finishClear() {
+    const {rows} = clearing;
+    clearing = null;
+    const cleared = rows.length;
+    grid = [...Array.from({length:cleared},emptyRow),...grid.filter((_,y) => !rows.includes(y))];
     score += cleared*cleared*100*level;
     lines += cleared;
     level = 1+Math.floor(lines/8);
     updateStats();
-    if (cleared && lines >= TETRIS_GOAL && lines-cleared < TETRIS_GOAL) complete();
+    if (lines >= TETRIS_GOAL && lines-cleared < TETRIS_GOAL) complete({playing:true});
     spawn();
     scheduleFall();
   }
@@ -171,11 +190,41 @@ export function tetris({body,signal,complete}) {
     for (let x = 1; x < COLUMNS; x++) { board.moveTo(x*CELL+.5,0); board.lineTo(x*CELL+.5,ROWS*CELL); }
     for (let y = 1; y < ROWS; y++) { board.moveTo(0,y*CELL+.5); board.lineTo(COLUMNS*CELL,y*CELL+.5); }
     board.stroke();
-    grid.forEach((row,y) => row.forEach((color,x) => { if (color) tile(board,x*CELL,y*CELL,CELL,color); }));
+    const now = performance.now();
+    const gone = clearing ? Math.min(1,(now-clearing.start)/(clearing.until-clearing.start)) : 0;
+    grid.forEach((row,y) => row.forEach((color,x) => {
+      if (!color) return;
+      if (!clearing?.rows.includes(y)) { tile(board,x*CELL,y*CELL,CELL,color); return; }
+      // 하얗게 번쩍인 뒤 가운데부터 바깥으로 사라집니다.
+      const order = Math.abs(x-(COLUMNS-1)/2)/(COLUMNS/2);
+      const size = CELL*Math.max(0,Math.min(1,(1-gone)*2-(1-order)*.9));
+      if (size > 1) tile(board,x*CELL+(CELL-size)/2,y*CELL+(CELL-size)/2,size,gone < .35 ? '#ffffff' : color);
+    }));
+    drawEffects(now);
     if (!current) return;
     const landing = landingY();
     for (const [x,y] of current.cells) tile(board,(current.x+x)*CELL,(landing+y)*CELL,CELL,current.color,true);
     for (const [x,y] of current.cells) tile(board,(current.x+x)*CELL,(current.y+y)*CELL,CELL,current.color);
+  }
+  function drawEffects(now) {
+    for (const spark of sparks) {
+      board.globalAlpha = Math.max(0,spark.life);
+      board.fillStyle = spark.color;
+      board.fillRect(spark.x-4,spark.y-4,8,8);
+    }
+    if (popup) {
+      const age = (now-popup.start)/850;
+      if (age >= 1) popup = null;
+      else {
+        board.globalAlpha = Math.min(1,(1-age)*2);
+        board.fillStyle = '#ffda58';
+        board.font = `900 ${54+age*22}px "Noto Sans KR",sans-serif`;
+        board.textAlign = 'center';
+        board.textBaseline = 'middle';
+        board.fillText(popup.text,canvas.width/2,Math.max(50,popup.y-age*70));
+      }
+    }
+    board.globalAlpha = 1;
   }
   function drawPreview() {
     preview.fillStyle = '#111219';
@@ -201,8 +250,8 @@ export function tetris({body,signal,complete}) {
     if (mode === 'paused' || mode === 'over') {
       body.querySelector('[data-title]').textContent = mode === 'paused' ? '일시정지' : '게임 종료';
       body.querySelector('[data-note]').textContent = mode === 'paused'
-        ? '준비되면 이어서 플레이하세요.'
-        : `${score.toLocaleString('ko-KR')}점 · ${lines}줄 지움`;
+        ? ''
+        : `${lines}줄 · ${score.toLocaleString('ko-KR')}점`;
       playButton.textContent = mode === 'paused' ? '계속하기' : '다시 시작';
       playButton.focus({preventScroll:true});
     }
@@ -210,6 +259,8 @@ export function tetris({body,signal,complete}) {
   function start() {
     grid = Array.from({length:ROWS},emptyRow);
     bag = [];
+    clearing = popup = null;
+    sparks = [];
     upcoming = takeShape();
     score = 0; lines = 0; level = 1;
     updateStats();
@@ -224,9 +275,22 @@ export function tetris({body,signal,complete}) {
     else if (mode === 'paused') { setMode('playing'); scheduleFall(); canvas.focus({preventScroll:true}); }
   }
   function tick(time) {
+    const dt = Math.min(.05,(time-lastTick)/1000);
+    lastTick = time;
     if (mode === 'playing' && current && time >= nextFall) {
       if (!move(0,1)) lock();
       scheduleFall();
+      drawBoard();
+    }
+    if (mode === 'playing' && (clearing || sparks.length || popup)) {
+      for (const spark of sparks) {
+        spark.vy += 900*dt;
+        spark.x += spark.vx*dt;
+        spark.y += spark.vy*dt;
+        spark.life -= dt*1.6;
+      }
+      sparks = sparks.filter(spark => spark.life > 0);
+      if (clearing && performance.now() >= clearing.until) finishClear();
       drawBoard();
     }
     frame = requestAnimationFrame(tick);

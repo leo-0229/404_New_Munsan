@@ -4,7 +4,7 @@ import {element} from './ui.js';
 export const TYPING_PASS = 85;
 // 초코바를 받는 타수. supabase/snacks.sql의 goal_speed와 맞춥니다.
 export const TYPING_TREAT = 300;
-export const TYPING_ROWS = 5;
+const TYPING_ROWS = 5;
 const WRAP = 40;
 
 const chars = text => Array.from(text.normalize('NFC'));
@@ -43,24 +43,23 @@ const clock = ms => {
 
 export function typing({body,save,signal,complete}) {
   body.innerHTML = `<div class="typing-workspace stack">
-    <div class="row typing-toolbar"><label>연습 글감<select></select></label></div>
+    <div class="row typing-toolbar"><label>글감<select></select></label></div>
     <div class="typing-board">
       <div class="typing-status">
         <span>정확도 <i class="typing-gauge"><b data-accuracy-bar></b></i> <strong data-accuracy>0%</strong></span>
-        <span>현재타수 <i class="typing-gauge"><b data-speed-bar></b></i> <strong data-speed>0타/분</strong></span>
-        <span data-page>1쪽 / 총 1쪽</span>
+        <span>타수 <i class="typing-gauge"><b data-speed-bar></b></i> <strong data-speed>0타</strong></span>
+        <span data-page>1/1쪽</span>
         <span class="typing-clock" data-clock aria-label="경과 시간">0:00</span>
       </div>
       <div class="typing-sheet" data-sheet></div>
     </div>
-    <p role="status"></p>
-    <div class="row"><button data-retry>처음부터</button><button class="blue" data-record disabled>기록 저장</button></div>
+    <p class="big-line" role="status"></p>
+    <div class="row"><button data-retry>처음부터</button></div>
   </div>`;
   const select = body.querySelector('select');
   const sheet = body.querySelector('[data-sheet]');
   const status = body.querySelector('[role=status]');
   const retry = body.querySelector('[data-retry]');
-  const record = body.querySelector('[data-record]');
   const accuracyLabel = body.querySelector('[data-accuracy]');
   const accuracyBar = body.querySelector('[data-accuracy-bar]');
   const speedLabel = body.querySelector('[data-speed]');
@@ -72,7 +71,7 @@ export function typing({body,save,signal,complete}) {
   select.value = entries.find(item => item.lines.length)?.id || entries[0].id;
 
   let lines = [], page = 0, row = 0, rows = [], done = [];
-  let started = 0, stoppedAt = 0, timer = 0, composing = false, finished = false, version = 0;
+  let started = 0, stoppedAt = 0, timer = 0, composing = false, finished = false;
   let speed = 0, accuracy = 0;
   const item = () => entries.find(entry => entry.id === select.value);
   const pages = () => Math.max(1,Math.ceil(lines.length / TYPING_ROWS));
@@ -100,7 +99,7 @@ export function typing({body,save,signal,complete}) {
     speed = elapsed ? Math.min(1500,Math.round(keys * 60000 / Math.max(3000,elapsed))) : 0;
     accuracyLabel.textContent = accuracy + '%';
     accuracyBar.style.width = accuracy + '%';
-    speedLabel.textContent = speed.toLocaleString('ko-KR') + '타/분';
+    speedLabel.textContent = speed.toLocaleString('ko-KR') + '타';
     speedBar.style.width = Math.min(100,speed / 6) + '%';
     clockLabel.textContent = clock(elapsed);
   }
@@ -137,7 +136,7 @@ export function typing({body,save,signal,complete}) {
       sheet.append(line);
       return {letters,spans,input,line};
     });
-    pageLabel.textContent = `${page+1}쪽 / 총 ${pages()}쪽`;
+    pageLabel.textContent = `${page+1}/${pages()}쪽`;
     for (const entry of rows) bind(entry);
     focusRow(0);
   }
@@ -166,28 +165,31 @@ export function typing({body,save,signal,complete}) {
     const pageCorrect = pageResults.reduce((sum,result) => sum + result.correct,0);
     const pageTotal = pageResults.reduce((sum,result) => sum + result.total,0);
     const pageAccuracy = pageTotal ? Math.round(100 * pageCorrect / pageTotal) : 0;
-    if (pageAccuracy >= TYPING_PASS) complete();
+    if (pageAccuracy >= TYPING_PASS) complete({playing:page + 1 < pages()});
     if (page + 1 < pages()) {
-      status.textContent = `${page+1}쪽 완료 · 이 쪽 정확도 ${pageAccuracy}%${pageAccuracy >= TYPING_PASS ? '' : ` (이수 기준 ${TYPING_PASS}%)`}`;
+      status.textContent = `${page+1}쪽 · 정확도 ${pageAccuracy}%${pageAccuracy >= TYPING_PASS ? '' : ` (${TYPING_PASS}%부터)`}`;
       page++;
       renderPage();
       update();
+      keep();
       return;
     }
-    finish(pageAccuracy);
+    finish();
   }
 
-  function finish(pageAccuracy) {
+  function finish() {
     finished = true;
     stoppedAt = performance.now();
     clearInterval(timer);
     update();
     for (const entry of rows) { entry.input.disabled = true; paint(entry); }
-    status.textContent = `끝까지 입력했어요 · ${speed.toLocaleString('ko-KR')}타/분 · 정확도 ${accuracy}%` +
-      (pageAccuracy >= TYPING_PASS ? '' : ` · 마지막 쪽 정확도 ${pageAccuracy}%`) +
-      (speed >= TYPING_TREAT && accuracy >= TYPING_PASS ? ' · 「기록 저장」을 눌러야 초코바를 받을 수 있어요!' : '');
-    record.disabled = !speed;
-    record.focus();
+    status.textContent = `${speed.toLocaleString('ko-KR')}타 · ${accuracy}%`;
+    keep();
+    retry.focus();
+  }
+  // 한 쪽을 마칠 때마다 지금까지의 타수를 저절로 저장합니다. 서버에는 내 최고 기록만 남습니다.
+  function keep() {
+    if (speed && accuracy >= TYPING_PASS) void save('typing',speed,accuracy);
   }
 
   function startClock() {
@@ -225,13 +227,11 @@ export function typing({body,save,signal,complete}) {
   }
 
   function reset() {
-    version++;
     clearInterval(timer);
     started = stoppedAt = 0;
     finished = composing = false;
     page = 0;
     done = [];
-    record.disabled = true;
     if (!lines.length) {
       sheet.replaceChildren(element('p','아직 등록된 원문이 없어요.','typing-empty'));
       rows = [];
@@ -240,7 +240,7 @@ export function typing({body,save,signal,complete}) {
       update();
       return;
     }
-    status.textContent = `첫 글자를 치면 시간이 흐릅니다. 한 줄을 다 치면 Enter로 다음 줄로 넘어가요. 한 쪽을 정확도 ${TYPING_PASS}% 이상으로 마치면 체험 완료! 끝까지 쳐서 ${TYPING_TREAT}타/분·정확도 ${TYPING_PASS}% 이상이면 초코바 1개!`;
+    status.textContent = `${TYPING_TREAT}타 = 초코바`;
     renderPage();
     update();
   }
@@ -251,12 +251,6 @@ export function typing({body,save,signal,complete}) {
   sheet.addEventListener('pointerdown',event => {
     if (!event.target.closest('input')) { event.preventDefault(); rows[row]?.input.focus(); }
   });
-  record.onclick = async () => {
-    const attempt = version;
-    record.disabled = true;
-    const saved = await save('typing',speed,accuracy);
-    if (!signal.aborted && attempt === version) record.disabled = saved;
-  };
   signal.addEventListener('abort',() => clearInterval(timer),{once:true});
   choose();
 }
