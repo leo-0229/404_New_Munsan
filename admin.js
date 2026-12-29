@@ -1,11 +1,12 @@
 import {button,element,recordNames,scoreText} from './ui.js';
+import {skimPanel} from './skim.js';
 
 export async function renderAdmin({body,signal,api,report,openDesk}) {
   body.innerHTML = '<div class="stack"><a class="button blue" href="./desk.html" target="_blank" rel="noopener">도장 데스크 열기 ↗</a><div class="row" data-tabs></div><div class="stack" data-content></div></div>';
   body.querySelector('a').onclick = openDesk;
   const tabs = body.querySelector('[data-tabs]');
   const content = body.querySelector('[data-content]');
-  const names = {accounts:'계정 및 접속자',records:'기록',guests:'방명록'};
+  const names = {accounts:'계정 및 접속자',records:'기록',guests:'방명록',skim:'빼돌리기'};
   let tab = 'accounts';
   let generation = 0;
   let pending = false;
@@ -36,6 +37,15 @@ export async function renderAdmin({body,signal,api,report,openDesk}) {
     for (const control of tabs.children) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));
     content.replaceChildren(element('p','불러오는 중…','muted'));
     try {
+      if (selected === 'skim') {
+        const desk = (action,args) => api('desk',{action,args});
+        const {snacks} = await desk('summary',{});
+        if (signal.aborted || generation !== id) return;
+        const panel = skimPanel({desk,report});
+        panel.draw(snacks);
+        content.replaceChildren(panel.node);
+        return;
+      }
       const data = (await api('admin_data'))[selected];
       if (signal.aborted || generation !== id) return;
       content.replaceChildren();

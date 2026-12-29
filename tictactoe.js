@@ -39,7 +39,12 @@ export function playTicTacToe({board,turn},index) {
   return {board:next,turn:winner || !free(next).length ? 0 : 3-turn,winner,last:index+1};
 }
 
+// AI를 연달아 이긴 수. 도장을 찍고 다시 들어와도 이어지고, 비기거나 지거나 두던 판을 그만두면 0이 됩니다.
+let streak = {token:null,count:0};
+
 export function tictactoe(context) {
+  const token = context.currentUser()?.token ?? null;
+  if (streak.token !== token) streak = {token,count:0};
   const score = {ai:[0,0,0],local:[0,0,0]}; // 무승부, ✕ 승, ○ 승
 
   function buildBoard(panel,{move}) {
@@ -68,6 +73,11 @@ export function tictactoe(context) {
           box.append(element('small',names[who]),element('b',score[mode][who]));
           return box;
         }));
+        if (versus) {
+          const run = element('span',null,'streak');
+          run.append(element('small','연승'),element('b',streak.count));
+          tally.append(run);
+        }
       }
       const mine = versus ? 1 : side;
       status.textContent = roomNote(state,who => MARKS[who]) + (closed && turn ? '대전이 종료됐어요.'
@@ -93,6 +103,12 @@ export function tictactoe(context) {
     ai:state => playTicTacToe(state,aiMove(state.board)),
     buildBoard,
     intro:(_,start) => start('ai'),
+    ended:({mode,winner}) => {
+      if (mode !== 'ai') return;
+      streak.count = winner === 1 ? streak.count+1 : 0;
+      if (streak.count) void context.save('tictactoe',streak.count);
+    },
+    quit:({mode}) => { if (mode === 'ai') streak.count = 0; },
     // 한 컴퓨터 2인은 연습용이고, AI나 온라인 상대를 이기면 이수입니다.
     counts:({mode,winner,side}) => mode !== 'local' && winner === (mode === 'ai' ? 1 : side)
   });

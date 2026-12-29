@@ -7,7 +7,8 @@ export const TYPING_TREAT = 300;
 const TYPING_ROWS = 5;
 const WRAP = 40;
 
-const chars = text => Array.from(text.normalize('NFC'));
+// 휴대폰과 Mac이 바꿔 넣는 둥근 따옴표는 곧은 따옴표로 봅니다.
+const chars = text => Array.from(text.normalize('NFC').replace(/[“”]/g,'"').replace(/[‘’]/g,"'"));
 const wrap = line => {
   if (line.length <= WRAP) return [line];
   const parts = [];
@@ -66,7 +67,7 @@ export function typing({body,save,signal,complete}) {
   const speedBar = body.querySelector('[data-speed-bar]');
   const pageLabel = body.querySelector('[data-page]');
   const clockLabel = body.querySelector('[data-clock]');
-  const entries = typingLibrary.map(item => ({...item,lines:item.lines.flatMap(prepare)}));
+  const entries = typingLibrary.map(item => ({...item,lines:item.code ? item.lines : item.lines.flatMap(prepare)}));
   for (const item of entries) select.add(new Option(item.title,item.id));
   select.value = entries.find(item => item.lines.length)?.id || entries[0].id;
 
@@ -118,7 +119,8 @@ export function typing({body,save,signal,complete}) {
 
   function renderPage() {
     sheet.replaceChildren();
-    rows = lines.slice(page * TYPING_ROWS,(page+1) * TYPING_ROWS).map(text => {
+    rows = lines.slice(page * TYPING_ROWS,(page+1) * TYPING_ROWS).map(raw => {
+      const text = raw.trimStart();
       const letters = chars(text);
       const source = element('p',null,'typing-source');
       const spans = letters.map(character => element('span',character));
@@ -132,6 +134,7 @@ export function typing({body,save,signal,complete}) {
       input.maxLength = letters.length + 2;
       input.disabled = true;
       const line = element('div',null,'typing-row');
+      line.style.setProperty('--indent',`${raw.length-text.length}ch`);
       line.append(source,input);
       sheet.append(line);
       return {letters,spans,input,line};
@@ -245,7 +248,11 @@ export function typing({body,save,signal,complete}) {
     update();
   }
 
-  function choose() { lines = item().lines; reset(); }
+  function choose() {
+    lines = item().lines;
+    sheet.classList.toggle('code',Boolean(item().code));
+    reset();
+  }
   select.onchange = choose;
   retry.onclick = reset;
   sheet.addEventListener('pointerdown',event => {

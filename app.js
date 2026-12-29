@@ -34,7 +34,18 @@ function report(message,stay = 4500) {
   toastTimer = setTimeout(() => { toast.textContent = ''; },stay);
 }
 
+// 처음 성공한 뒤에는 닫기(×)와 게임 단추를 치우고 「도장 찍기」만 남깁니다.
+const closeButton = $('#close');
+function lockGame(locked) {
+  body.inert = locked;
+  closeButton.hidden = locked;
+  for (const control of body.querySelectorAll('button')) {
+    control.classList.toggle('after-game',locked && /[가-힣]/.test(control.textContent));
+  }
+}
+
 function closeModal() {
+  lockGame(false);
   controller?.abort();
   controller = undefined;
   if (modal.open) modal.close();
@@ -45,6 +56,7 @@ function closeModal() {
 function openModal(title) {
   controller?.abort();
   controller = new AbortController();
+  lockGame(false);
   body.replaceChildren();
   clearEffects(modal);
   modal.classList.remove('game-modal');
@@ -57,7 +69,19 @@ function openModal(title) {
   return controller.signal;
 }
 $('#close').onclick = closeModal;
-modal.addEventListener('cancel', event => { event.preventDefault(); closeModal(); });
+modal.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (closeButton.hidden) gameCompletion.querySelector('button')?.click();
+  else closeModal();
+});
+// Esc를 거듭 누르면 브라우저가 창을 직접 닫을 수 있어, 그때도 게임을 정리합니다.
+modal.addEventListener('close',() => { if (!modal.open && controller) closeModal(); });
+// 끝난 게임이 키보드에 반응하지 않게 막습니다.
+window.addEventListener('keydown',event => {
+  if (!body.inert || !modal.open || gameCompletion.contains(event.target) || ['Tab','Escape'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+},true);
 
 // 실수로 새로 고침해도 PIN을 다시 치지 않게 이 탭에만 토큰을 둡니다. 7분 넘게 비웠던 자리는 이어 주지 않습니다.
 const VISIT = 'booth-visit';
@@ -313,8 +337,8 @@ async function save(game,score,accuracy,retry = true) {
       report(`${result.fresh.map(reward => treatReasons[reward.kind]).filter(Boolean).join(' ')} ${treats} → 도장 데스크`,8000);
       void loadMe();
     } else if (result?.best) report(`부스 1등! ${text}`);
-    else if (result?.improved) report(`내 최고 기록 ${text}`);
-    return true;
+    else if (result?.improved) report(`내 최고 기록 ${text}` + (result.place ? ` · ${result.place}위` : ''));
+    return result ?? true;
   } catch (error) {
     if (user !== actor || error.expired) return false;
     if (retry) {
@@ -335,9 +359,10 @@ for (const [id,icon,title,goal,unit,color] of games) {
     gameGoal.hidden = false;
     gameGoal.replaceChildren(element('b',goal),element('span',unit));
     let shown = false;
+    let unstamped = false; // 이번에 처음 성공했는데 아직 도장을 안 찍음
     // 끝난 뒤의 확인 칸. 도장을 찍으면서(처음이면) 바로 나갑니다.
     function finishBar(big,small,first) {
-      const leave = button(first ? '도장 찍고 나가기' : '확인 · 나가기',async () => {
+      const leave = button(first ? '도장 찍기' : '확인 · 나가기',async () => {
         leave.disabled = true;
         if (first) await stamp(modal,stampName(id));
         if (signal.aborted) return;
@@ -349,7 +374,12 @@ for (const [id,icon,title,goal,unit,color] of games) {
       if (small) text.append(element('span',small));
       gameCompletion.hidden = false;
       gameCompletion.replaceChildren(text,leave);
+      if (body.inert) focusStamp();
     }
+    // 게임하던 손에 눌리지 않도록 잠깐 뒤에 초점을 옮깁니다.
+    const focusStamp = () => setTimeout(() => {
+      if (!signal.aborted) gameCompletion.querySelector('button')?.focus({preventScroll:true});
+    },700);
     // playing: 아직 플레이 중이면 축하 글자는 위에 작게, 확인 칸은 화면을 가리지 않게 제목 옆에 둡니다.
     async function complete({playing = false} = {}) {
       if (signal.aborted) playing = false;
@@ -358,7 +388,16 @@ for (const [id,icon,title,goal,unit,color] of games) {
         if (playing) $('#close').before(gameCompletion);
         else if (gameCompletion.parentElement !== modal) body.after(gameCompletion);
       }
-      if (actor !== user || actor.admin || pendingGames.has(id)) return;
+      if (actor !== user || actor.admin) return;
+      // 포트폴리오는 별점 뒤에도 피드백을 쓸 수 있도록 내용은 잠그지 않고 ×만 없앱니다.
+      if (id !== 'portfolio' && !playing && !signal.aborted && (unstamped || !completedGames.has(id))) {
+        setTimeout(() => {
+          if (signal.aborted || !(unstamped || pendingGames.has(id))) return;
+          lockGame(true);
+          if (unstamped) focusStamp();
+        });
+      }
+      if (pendingGames.has(id)) return;
       if (completedGames.has(id)) {
         if (!shown && !signal.aborted) { shown = true; finishBar('성공!','',false); }
         return;
@@ -384,11 +423,12 @@ for (const [id,icon,title,goal,unit,color] of games) {
           banner(host,progress.complete ? `체험 ${progress.count}개` : `${progress.steps} / ${REQUIRED}`,`${title} 완료`,{playing});
           confetti(host,{count:90,duration:1800});
         }
-        if (!signal.aborted) { shown = true; finishBar(big,small,true); }
+        if (!signal.aborted) { shown = unstamped = true; closeButton.hidden = true; finishBar(big,small,true); }
         else report(`${big} ${small}`);
       } catch (error) {
         if (actor !== user) return;
         if (signal.aborted) { report(error.message); return; }
+        lockGame(false);
         gameCompletion.hidden = false;
         gameCompletion.replaceChildren(element('span',error.message,'error'),button('완료 다시 저장',() => complete()));
       } finally { if (actor === user) pendingGames.delete(id); }
