@@ -5,6 +5,7 @@ import {renderAdmin} from './admin.js';
 import {saveAdmin} from './admin-session.js';
 import {button,element,recordNames,scoreText} from './ui.js';
 import {boothGuide} from './guide.js';
+import {pokerRoom} from './poker.js';
 import {passportCard,erasePanel,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
@@ -20,6 +21,8 @@ let idleWarned = false;
 const IDLE_LIMIT = 7*60*1000;
 const IDLE_WARN = 6*60*1000;
 let guestBusy = false;
+let playPresses = 0;
+let lastPress = -Infinity;
 const completedGames = new Set();
 let welcome = false; // 방금 로그인했는데 아직 체험이 없으면 이용 안내를 먼저 보여 줍니다.
 let profile = {};
@@ -119,6 +122,8 @@ function showUser(next) {
   $('#hero-login').hidden = Boolean(user);
   for (const region of document.querySelectorAll('[data-member]')) region.hidden = !user;
   $('#guestbook').hidden = !user || user.admin;
+  $('#poker').hidden = true;
+  playPresses = 0;
   $('nav a[href="#guestbook"]').hidden = !user || user.admin;
   $('#guest-name').textContent = user && !user.admin ? user.name : '';
   updateProgress();
@@ -260,6 +265,24 @@ function openGuide() {
   }});
 }
 $('#guide').onclick = openGuide;
+// 숨은 게임: 로그인한 뒤 첫 화면 그림의 ▶를 잇달아 다섯 번 누르면 포커 탭이 생깁니다. 다음 사람에게는 다시 숨깁니다.
+$('#play-tile').onclick = event => {
+  if (!user) return;
+  playPresses = event.timeStamp - lastPress < 2000 ? playPresses + 1 : 1;
+  lastPress = event.timeStamp;
+  event.currentTarget.animate([{scale:1},{scale:.88},{scale:1}],160);
+  if (playPresses < 5) return;
+  playPresses = 0;
+  $('#poker').hidden = false;
+  openPoker();
+};
+function openPoker() {
+  if (!user) return;
+  const signal = openModal('텍사스 홀덤');
+  modal.classList.add('game-modal');
+  pokerRoom({body,signal,api,actor:user,report});
+}
+$('#poker').onclick = openPoker;
 $('#login').onclick = () => user ? void signOut() : openLogin();
 $('#hero-login').onclick = () => openLogin();
 $('#admin-login').onclick = () => openLogin(true,openAdmin);

@@ -412,3 +412,30 @@ button.royal{background:linear-gradient(110deg,#7a2bd6,#c2283f);border-color:#5b
 .rank-body .rank-detail{font-size:calc(.75*var(--u))}.rank-body .rank-detail:empty{display:none}
 .rank-body .rank-list .rank-empty{grid-row:1/-1;display:grid;grid-template-columns:1fr;place-items:center;font-size:calc(1.1*var(--u))}
 }
+/* 숨은 게임: 온라인 텍사스 홀덤 */
+#play-tile{user-select:none;-webkit-user-select:none;touch-action:manipulation}
+nav #poker{padding:5px 11px;border-radius:999px;font-size:.87rem;font-weight:700}
+.holdem{display:grid;gap:12px}.holdem h3{margin:4px 0 0}
+.holdem-create{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.holdem-create input{width:110px}
+.holdem-rooms{display:grid;gap:8px}.holdem-room{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line);border-radius:10px}.holdem-room span{flex:1;color:var(--muted)}
+.holdem-head{display:flex;gap:10px;align-items:center}.holdem-head span{flex:1;color:var(--muted)}
+.holdem-table{position:relative;height:min(470px,58dvh);min-height:390px;border-radius:120px;border:8px solid #6f4630;background:radial-gradient(#2f8a5f,#1c5c46);color:#fff}
+.holdem-middle{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:grid;gap:6px;justify-items:center;min-height:82px}
+.holdem-board,.holdem-hand{display:flex;gap:5px;justify-content:center}
+.holdem-card{width:40px;height:56px;border-radius:6px;background:#fffefa;color:var(--ink);display:grid;place-content:center;justify-items:center;line-height:1.05;border:1px solid #182138;font:700 1.1rem var(--mono)}
+.holdem-card i{font-style:normal;font-size:1.15rem}.holdem-card.red{color:#c2283f}
+.holdem-card.back{background:repeating-linear-gradient(45deg,#243fce 0 5px,#4a62e0 5px 10px);border-color:#fffefa}
+.holdem-card.empty{background:none;border:1px dashed #ffffff66}
+.holdem-seat{position:absolute;width:150px;display:grid;gap:3px;justify-items:center;transform:translate(-50%,-50%);padding:5px;border-radius:12px;border:2px solid transparent;font-size:.86rem;text-align:center}
+.holdem-seat .holdem-hand{min-height:44px}.holdem-seat .holdem-card{width:32px;height:44px;font-size:.92rem}.holdem-seat .holdem-card i{font-size:.95rem}
+.holdem-seat.place-0{left:50%;top:83%}.holdem-seat.place-1{left:15%;top:70%}.holdem-seat.place-2{left:15%;top:28%}.holdem-seat.place-3{left:50%;top:15%}.holdem-seat.place-4{left:85%;top:28%}.holdem-seat.place-5{left:85%;top:70%}
+.holdem-seat.turn{border-color:var(--yellow);background:#0006}.holdem-seat.won{border-color:var(--yellow);background:#ffda5833}.holdem-seat.out .holdem-hand,.holdem-seat.out .holdem-name{opacity:.5}
+.holdem-name{display:flex;gap:4px;align-items:center}.holdem-name em{font:700 .7rem var(--mono);background:#fffefa;color:var(--ink);border-radius:50%;width:17px;height:17px;display:grid;place-items:center}
+.holdem-chips{font-weight:800;color:var(--yellow)}.holdem-note{min-height:1.2em;white-space:nowrap}
+.holdem-bet{position:absolute;right:4px;top:8px;min-width:24px;padding:1px 6px;border-radius:99px;background:var(--yellow);color:var(--ink);font-weight:800}
+.holdem-left{position:absolute;left:-10px;top:-12px;padding:1px 6px;border-radius:99px;background:#fffefa;color:#c2283f;font-weight:800}
+.holdem-status{margin:0;text-align:center;font-weight:800;font-size:1.1rem;min-height:1.5em}
+.holdem-actions{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:46px}
+.holdem-raise{display:flex;gap:6px;align-items:center;margin:0}.holdem-raise input{width:84px}
+.holdem-rules{border-top:1px solid var(--line);padding-top:10px}.holdem-rules summary{cursor:pointer;font-weight:700}.holdem-rules ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
+@media(max-width:600px){.holdem-table{border-radius:60px;border-width:5px;height:480px}.holdem-seat{width:104px;font-size:.76rem;padding:3px}.holdem-seat .holdem-card{width:27px;height:38px;font-size:.8rem}.holdem-seat .holdem-hand{min-height:38px}.holdem-middle .holdem-card{width:32px;height:45px;font-size:.92rem}.holdem-board{gap:3px}.holdem-seat.place-1,.holdem-seat.place-2{left:18%}.holdem-seat.place-4,.holdem-seat.place-5{left:82%}.holdem-seat.place-1,.holdem-seat.place-5{top:71%}.holdem-seat.place-2,.holdem-seat.place-4{top:23%}.holdem-seat.place-3{top:13%}.holdem-seat.place-0{top:87%}}
