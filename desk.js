@@ -153,14 +153,25 @@ function render() {
     const fill = element('b');
     fill.style.width = `${Math.min(100,(item.stock-item.left) / Math.max(1,item.stock) * 100)}%`;
     bar.append(fill);
-    const edit = button('남은 수 맞추기',async () => {
-      const value = window.prompt(`${item.label}: 지금 실제로 남은 개수`,String(item.left));
+    const gone = item.stock - item.left;
+    const edit = (label,question,now,action,key) => button(label,async () => {
+      const value = window.prompt(`${item.label}: ${question}`,String(now));
       if (value == null) return;
-      const left = Number(value);
-      if (!value.trim() || !Number.isInteger(left) || left < 0) { report('0 이상의 정수로 입력해 주세요.'); return; }
-      try { await desk('count',{item:item.item,left}); await load(); } catch (error) { report(error.message); }
+      const number = Number(value);
+      if (!value.trim() || !Number.isInteger(number) || number < 0 || number > 100000) { report('0~100000 사이의 정수로 입력해 주세요.'); return; }
+      if (number === now) return;
+      try {
+        await desk(action,{item:item.item,[key]:number});
+        await load();
+        report(`${item.label} 수량을 고쳤어요.`);
+      } catch (error) { report(error.message.includes('지원하지 않는') ? 'Supabase에서 snacks.sql을 다시 실행해 주세요.' : error.message); }
     },'small');
-    box.append(head,bar,element('p',`나간 것 ${item.stock-item.left}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 10.000초, 최종 1등용' : '')),edit);
+    const edits = element('div',null,'desk-edits');
+    edits.append(
+      edit('전체 수 고치기','처음부터 있던 것과 더 사 온 것을 합친 전체 개수 (남은 수도 같이 바뀌어요)',item.stock,'total','value'),
+      edit('나간 수 고치기','지금까지 나간 개수, 빼돌리기 포함 (남은 수도 같이 바뀌어요)',gone,'gone','value'),
+      edit('남은 수 맞추기','지금 실제로 남은 개수 (전체 수도 같이 바뀌어요)',item.left,'count','left'));
+    box.append(head,bar,element('p',`나간 것 ${gone}개 · 전체 ${item.stock}개` + (item.grp === 'special' ? ' · 10.000초, 최종 1등용' : '')),edits);
     return box;
   }));
   for (const control of document.querySelectorAll('[data-tab]')) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));

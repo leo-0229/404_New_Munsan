@@ -167,7 +167,7 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-item .row{justify-content:space-between;width:100%}.desk-item strong{font-size:1.05rem}.desk-left{font-weight:800;color:#1f6a3f}
 .desk-item.low .desk-left{color:#b06a00}.desk-item.empty .desk-left{color:#a3243e}.desk-item.empty{background:#fff1f3}
 .desk-bar{display:block;width:100%;height:9px;background:#e7eaf2;border-radius:9px;overflow:hidden}.desk-bar b{display:block;height:100%;background:var(--blue)}
-.desk-item p{color:var(--muted);font-size:.84rem}
+.desk-item p{color:var(--muted);font-size:.84rem}.desk-edits{display:flex;flex-wrap:wrap;gap:6px}
 .desk-tools{margin:16px 0 8px}.desk-tools input{flex:1;min-width:200px;font-size:1.05rem}
 .desk-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .desk-list li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--white);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
@@ -395,3 +395,20 @@ button.royal{background:linear-gradient(110deg,#7a2bd6,#c2283f);border-color:#5b
 .skim-list{display:grid;gap:8px}.skim-row{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:10px 14px;background:var(--white);border:1px solid var(--line);border-radius:12px}
 .skim-row div{display:grid}.skim-row small{color:var(--muted)}.skim-row>b{min-width:2.2em;text-align:center;font:700 1.7rem var(--mono)}.skim-row button{min-width:52px;font-size:1.25rem;font-weight:900}
 .desk-single{font-weight:700}
+/* 내 데이터 삭제 */
+.erase{margin-top:14px}.erase-open{font-size:.82rem;color:var(--muted);border-color:var(--line);box-shadow:none}.erase-form{border:1px solid #c2283f;border-radius:10px;padding:14px}.erase-form .danger{background:#c2283f;border-color:#c2283f;color:#fff}
+/* 점수 랭킹 전광판: 노트북부터 빔프로젝터까지 8개 부문이 스크롤 없이 한 화면에 들어갑니다. --u는 화면에 맞춘 글자 단위 */
+@media(min-width:900px) and (min-height:480px){
+.rank-body{--u:min(1vw,1.72vh);height:100vh;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.rank-body .top{flex:none}.rank-body .rank-board{flex:1;min-height:0;display:flex;flex-direction:column;width:calc(100% - 2*var(--u));padding-block:calc(.8*var(--u))}
+.rank-body .rank-note{font-size:calc(1*var(--u));margin:0 0 calc(.7*var(--u))}
+.rank-body .rank-columns{flex:1;min-height:0;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:calc(.7*var(--u));align-items:stretch}
+.rank-body .rank-column{display:flex;flex-direction:column;min-height:0;padding:calc(.7*var(--u)) calc(.8*var(--u))}
+.rank-body .rank-column h2{font-size:calc(1.35*var(--u));line-height:1.25;margin:0 0 calc(.45*var(--u))}
+.rank-body .rank-list{flex:1;min-height:0;grid-template-rows:repeat(5,minmax(0,1fr));gap:calc(.3*var(--u))}
+.rank-body .rank-list li,.rank-body .rank-list li.top-1{min-height:0;padding:0 calc(.6*var(--u));grid-template-columns:calc(1.7*var(--u)) calc(1.7*var(--u)) minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;column-gap:calc(.4*var(--u));line-height:1.2;font-size:inherit}
+.rank-body .rank-place{font-size:calc(1.15*var(--u))}.rank-body .rank-face{font-size:calc(1.4*var(--u))}
+.rank-body .rank-name,.rank-body .rank-score{font-size:calc(1.15*var(--u))}.rank-body .rank-name{overflow:hidden;text-overflow:ellipsis}
+.rank-body .rank-detail{font-size:calc(.75*var(--u))}.rank-body .rank-detail:empty{display:none}
+.rank-body .rank-list .rank-empty{grid-row:1/-1;display:grid;grid-template-columns:1fr;place-items:center;font-size:calc(1.1*var(--u))}
+}

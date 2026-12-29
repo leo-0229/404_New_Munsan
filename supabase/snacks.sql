@@ -1,4 +1,4 @@
--- 간식 재고 + 이수 간식 + 직접 지급 기록(선생님·특별 간식·빼돌리기) + 랭킹(블록 드롭·비트 러시·틱택토 연승·로또 최다) + 새 체험(틱택토·10초 맞추기) + 헥스 9×9 + 온라인 틱택토 + 별점만 남기기
+-- 간식 재고 + 이수 간식 + 직접 지급 기록(선생님·특별 간식·빼돌리기) + 랭킹(블록 드롭·비트 러시·틱택토 연승·로또 최다) + 새 체험(틱택토·10초 맞추기) + 헥스 9×9 + 온라인 틱택토 + 별점만 남기기 + 내 데이터 삭제
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql, hex.sql, portfolio.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
 -- 여러 번 실행해도 안전합니다. 재고 수량은 처음 실행할 때만 넣습니다. omok.sql, rewards.sql, hex.sql, portfolio.sql 중 하나를 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
@@ -317,6 +317,8 @@ create table if not exists booth.snacks (
   stock integer not null check (stock between 0 and 100000),
   place integer not null
 );
+-- 데스크에서 나간 수를 직접 고치면, 지급 기록의 합계와 다른 만큼을 adjust에 둡니다. (나간 수 = 기록 합계 + adjust)
+alter table booth.snacks add column if not exists adjust integer not null default 0;
 alter table booth.snacks enable row level security;
 -- 마이쮸는 맛을 나누지 않고 한 가지로 셉니다. 처음이면 535개(포도 140·복숭아 110·사과 155·딸기 130)이고,
 -- 맛별로 세던 재고가 있으면 그 합계를 이어받습니다. (나간 기록은 아래에서 옮깁니다.)
@@ -351,7 +353,7 @@ alter table booth.handouts enable row level security;
 
 create or replace function booth.snack_left(snack text)
 returns integer language sql stable security definer set search_path = '' as $$
-  select s.stock - coalesce((select sum(h.quantity) from booth.handouts h where h.item = s.item),0)::integer
+  select s.stock - s.adjust - coalesce((select sum(h.quantity) from booth.handouts h where h.item = s.item),0)::integer
   from booth.snacks s where s.item = snack;
 $$;
 -- 종류별로 남은 재고에서, 이미 받기로 한 학생 몫을 뺀 수
@@ -363,6 +365,23 @@ $$;
 revoke all on function booth.snack_left(text) from public, anon, authenticated;
 revoke all on function booth.group_free(text) from public, anon, authenticated;
 
+-- 내 데이터 삭제 뒤 다시 가입해 같은 간식을 또 받지 못하게, 이미 받은 간식의 종류만 남깁니다.
+-- 이름과 학번 대신 이 DB에만 있는 임의의 키로 바꾼 값을 저장합니다. 행사가 끝나면 두 표를 비워도 됩니다.
+create table if not exists booth.erase_key (one boolean primary key default true check (one), secret bytea not null);
+insert into booth.erase_key (secret) values (extensions.gen_random_bytes(32)) on conflict do nothing;
+create table if not exists booth.claimed (
+  person bytea not null,
+  kind text not null,
+  primary key (person, kind)
+);
+alter table booth.erase_key enable row level security;
+alter table booth.claimed enable row level security;
+create or replace function booth.person_mark(student text)
+returns bytea language sql stable security definer set search_path = '' as $$
+  select extensions.hmac(convert_to(student,'UTF8'),k.secret,'sha256') from booth.erase_key k;
+$$;
+revoke all on function booth.person_mark(text) from public, anon, authenticated;
+
 -- 3) 받을 간식 기록. 같은 이유로는 계정당 한 번이며, 재고가 모자라면 남은 만큼만 줍니다.
 drop function if exists booth.grant_reward(uuid,text,text);
 create or replace function booth.grant_reward(person uuid, reward_kind text, reward_item text, amount integer default 1)
@@ -371,6 +390,8 @@ declare
   given integer;
 begin
   if exists (select 1 from booth.rewards where account_id = person and kind = reward_kind) then return false; end if;
+  if exists (select 1 from booth.claimed c join booth.accounts a on c.person = booth.person_mark(a.student_no)
+    where a.id = grant_reward.person and c.kind = reward_kind) then return false; end if;
   perform pg_advisory_xact_lock(hashtext('booth-reward-stock'));
   given := least(amount, booth.group_free(reward_item));
   if given < 1 then return false; end if;
@@ -493,7 +514,7 @@ end $$;
 revoke all on function public.booth_record(text,text,integer,integer) from public, anon, authenticated;
 grant execute on function public.booth_record(text,text,integer,integer) to anon;
 
--- 4) 도장 데스크: 건네기, 직접 지급, 빼돌리기, 남은 수 맞추기
+-- 4) 도장 데스크: 건네기, 직접 지급, 빼돌리기, 수량 고치기
 create or replace function public.booth_desk(token text, action text, args jsonb default '{}')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -511,7 +532,7 @@ begin
   visitor := booth.session_account(token);
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
   if not visitor.admin then return jsonb_build_object('error','관리자 계정으로 로그인해 주세요.'); end if;
-  if action in ('hand','unhand','give','unskim','cancel','count') then
+  if action in ('hand','unhand','give','unskim','cancel','count','total','gone') then
     perform pg_advisory_xact_lock(hashtext('booth-reward-stock'));
   end if;
 
@@ -589,6 +610,22 @@ begin
     end if;
     update booth.snacks s set stock = (args->>'left')::integer + s.stock - booth.snack_left(s.item) where s.item = args->>'item';
     return '{}'::jsonb;
+  elsif action in ('total','gone') then
+    -- 전체 수(total)나 나간 수(gone)를 고칩니다. 나머지 하나는 그대로 두고 남은 수가 따라 바뀝니다.
+    -- args: {item, value}
+    select s.* into snack from booth.snacks s where s.item = args->>'item';
+    amount := (args->>'value')::integer;
+    if snack.item is null then return jsonb_build_object('error','간식을 골라 주세요.'); end if;
+    if amount is null or amount not between 0 and 100000 then return jsonb_build_object('error','0~100000 사이의 정수로 입력해 주세요.'); end if;
+    need := snack.stock - booth.snack_left(snack.item);  -- 지금 나간 수
+    if action = 'total' then
+      if amount < need then return jsonb_build_object('error',format('이미 %s개 나갔어요. 전체 수는 그보다 적을 수 없어요.',need)); end if;
+      update booth.snacks s set stock = amount where s.item = snack.item;
+    else
+      if amount > snack.stock then return jsonb_build_object('error',format('전체 %s개보다 많을 수 없어요. 전체 수를 먼저 고쳐 주세요.',snack.stock)); end if;
+      update booth.snacks s set adjust = s.adjust + amount - need where s.item = snack.item;
+    end if;
+    return '{}'::jsonb;
   elsif action = 'handouts' then
     return coalesce((select jsonb_agg(x order by x.created_at desc) from (
       select h.id,h.item,s.label,h.quantity,h.source,h.recipient,h.note,h.created_at
@@ -647,6 +684,43 @@ exception
   when data_exception or integrity_constraint_violation then
     return jsonb_build_object('error','입력값을 확인하고 다시 시도하세요.');
 end $$;
+
+-- 5) 내 데이터 삭제: 학생이 PIN을 다시 넣고 자기 계정과 기록을 모두 지웁니다. 되돌릴 수 없습니다.
+-- 나간 간식 장부는 재고가 맞도록 개수만 남기고 이름과 학번을 지웁니다.
+create or replace function public.booth_erase(token text, pin text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  visitor booth.accounts;
+  mark text;
+begin
+  visitor := booth.session_account(token);
+  if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
+  if visitor.admin then return jsonb_build_object('error','관리자 계정은 지울 수 없어요.'); end if;
+  if visitor.locked_until > now() then
+    return jsonb_build_object('error','시도 횟수를 초과했습니다. 15분 후 다시 시도하세요.');
+  end if;
+  if extensions.crypt(coalesce(pin,''),visitor.password_hash) <> visitor.password_hash then
+    update booth.accounts set failures = case when visitor.locked_until is null then visitor.failures + 1 else 1 end,
+      locked_until = case when visitor.locked_until is null and visitor.failures >= 4 then now() + interval '15 minutes' end
+      where id = visitor.id;
+    return jsonb_build_object('error','PIN이 맞지 않아요.');
+  end if;
+  perform pg_advisory_xact_lock(hashtext('booth-reward-stock'));
+  insert into booth.claimed (person, kind)
+    select booth.person_mark(visitor.student_no), case when r.kind in ('start','complete_choco') then 'complete' else r.kind end
+    from booth.rewards r where r.account_id = visitor.id and r.handed_at is not null
+    on conflict do nothing;
+  mark := '(^|[^0-9])' || visitor.student_no || '([^0-9]|$)'; -- 직접 지급에 부원이 학번을 적어 둔 줄도 찾습니다.
+  update booth.handouts h set recipient = '지운 여권', note = ''
+    where h.account_id = visitor.id or h.recipient ~ mark or h.note ~ mark;
+  delete from public.booth_room_events e where e.id in (
+    select r.id from booth.rooms r where visitor.id in (r.player1,r.player2));
+  delete from booth.guestbook g where g.account_id = visitor.id;
+  delete from booth.accounts a where a.id = visitor.id; -- 세션, 기록, 도장, 받을 간식, 별점, 대전 방은 함께 지워집니다.
+  return '{}'::jsonb;
+end $$;
+revoke all on function public.booth_erase(text,text) from public, anon, authenticated;
+grant execute on function public.booth_erase(text,text) to anon;
 
 revoke all on function public.booth_experience_complete(text,text) from public, anon, authenticated;
 grant execute on function public.booth_experience_complete(text,text) to anon;

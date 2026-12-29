@@ -52,6 +52,50 @@ export function passportCard(data,{stamps = true} = {}) {
   return card;
 }
 
+// 내 여권 아래의 「내 데이터 삭제」. 실수로 지우지 않도록 PIN을 다시 묻습니다. erase(pin)이 끝나면 화면은 부른 쪽에서 정리합니다.
+export function erasePanel(erase) {
+  const box = element('div',null,'erase');
+  const closed = () => {
+    const open = button('내 데이터 삭제',ask,'erase-open');
+    box.replaceChildren(open);
+    return open;
+  };
+  function ask() {
+    const form = element('form',null,'stack erase-form');
+    form.autocomplete = 'off';
+    const label = element('label','4자리 PIN');
+    const pin = document.createElement('input');
+    Object.assign(pin,{type:'password',inputMode:'numeric',pattern:'[0-9]{4}',maxLength:4,required:true,autocomplete:'off'});
+    label.append(pin);
+    const error = element('p','','error');
+    error.setAttribute('role','status');
+    const cancel = button('취소',() => closed().focus());
+    const submit = element('button','모두 삭제','danger');
+    const row = element('div',null,'row');
+    row.append(cancel,submit);
+    form.append(element('strong','내 데이터를 모두 지울까요?'),
+      element('p','여권, 도장, 게임 기록과 순위, 별점과 피드백, 방명록이 지워져요. 아직 안 받은 간식도 사라지고, 되돌릴 수 없어요.'),
+      element('p','다시 가입해도 이미 받은 간식은 또 받을 수 없어요. 그 확인용으로 학번을 알아볼 수 없게 바꾼 표시만 남아요.','muted'),
+      label,error,row);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      cancel.disabled = submit.disabled = true;
+      error.textContent = '지우는 중…';
+      try { await erase(pin.value); }
+      catch (failure) {
+        cancel.disabled = submit.disabled = false;
+        error.textContent = failure.message;
+        pin.value = '';
+        pin.focus();
+      }
+    };
+    box.replaceChildren(form);
+    pin.focus();
+  }
+  closed();
+  return box;
+}
+
 export const pendingRewards = (rewards = []) => rewards.filter(reward => !reward.handed_at);
 
 export function rewardText(rewards) {
