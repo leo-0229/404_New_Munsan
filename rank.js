@@ -1,3 +1,5 @@
+// 점수 랭킹 전광판. 로그인 없이는 이름 가운데를 가리고, 이 브라우저에 관리자 로그인이 있으면 이름을 모두 보여 줍니다.
+import {forgetAdmin,readAdmin,watchAdmin} from './admin-session.js';
 import {client,connectionHint,request} from './db.js';
 import {element} from './ui.js';
 
@@ -21,9 +23,30 @@ const views = boards.map(([game,title]) => {
   return {game,list};
 });
 
+let seen = '', full = null;   // 마지막으로 본 순위와, 그때 받아 둔 전체 이름 순위
+
+// 관리자용 기록 목록은 커서, 순위가 바뀌었을 때만 다시 받습니다.
+async function withNames(results) {
+  const admin = readAdmin();
+  document.querySelector('#rank-login').hidden = Boolean(admin);
+  if (!admin) { full = null; return results; }
+  const now = admin.token + JSON.stringify(results);
+  if (full && seen === now) return full;
+  try {
+    const records = (await request('desk',{action:'records'},admin)).filter(record => !record.disabled).sort((a,b) => a.place - b.place);
+    full = boards.map(([game]) => records.filter(record => record.game === game).slice(0,5).map((record,index) => ({...record,place:index+1})));
+    seen = now;
+    return full;
+  } catch (error) {
+    full = null;
+    if (error.expired) { forgetAdmin(admin); document.querySelector('#rank-login').hidden = Boolean(readAdmin()); }
+    return results;
+  }
+}
+
 async function load() {
   try {
-    const results = await Promise.all(boards.map(([game]) => request('board',{game,size:5})));
+    const results = await withNames(await Promise.all(boards.map(([game]) => request('board',{game,size:5}))));
     results.forEach((records,index) => {
       const [,,score,detail] = boards[index];
       const {list} = views[index];
@@ -51,4 +74,5 @@ if (!client) {
 } else {
   void load();
   setInterval(load,15000);
+  watchAdmin(() => { void load(); });
 }
