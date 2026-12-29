@@ -1,3 +1,5 @@
+import {element} from './ui.js';
+
 // 비트 러시: 목표 십진수를 5비트 이진수로 바꾸는 게임. 빠르고 정확할수록 점수가 높습니다.
 export const BINARY_ROUNDS = 10;
 export const BINARY_PASS = 65;
@@ -18,7 +20,7 @@ function range(round) {
   return [16,31];
 }
 
-export function binary({body,signal,complete}) {
+export function binary({body,save,signal,complete}) {
   body.innerHTML = `<div class="binary stack">
     <div class="row binary-tabs">
       <button type="button" data-tab="learn" aria-pressed="true">① 이진수란?</button>
@@ -38,6 +40,7 @@ export function binary({body,signal,complete}) {
       <div class="row binary-hud"><span data-round>준비</span><span data-time>0.0초</span><strong data-score>0점</strong></div>
       <p class="binary-target">목표 수 <b data-target>?</b></p>
       <div class="binary-bits" data-bits></div>
+      <div class="binary-mark" data-mark aria-hidden="true" hidden></div>
       <p class="muted binary-keys">키보드 1~5 · Enter 제출 · Backspace 지우기</p>
       <p role="status" data-status>준비</p>
       <div class="row"><button type="button" class="blue" data-submit disabled>제출</button><button type="button" data-start>시작</button></div>
@@ -64,7 +67,7 @@ export function binary({body,signal,complete}) {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'binary-bit';
-    node.innerHTML = `<small>${place}</small><b>0</b>`;
+    node.innerHTML = `<small>${place}</small><b>0</b><kbd aria-hidden="true">${index+1}</kbd>`;
     node.onclick = () => toggle(index);
     bitsBox.append(node);
     return node;
@@ -73,11 +76,20 @@ export function binary({body,signal,complete}) {
   let state = 'idle', round = 0, score = 0, correct = 0, target = 0, startedAt = 0, totalTime = 0;
   let used = new Set(), timer = 0, nextTimer = 0;
 
+  // 맞으면 ✓, 틀리면 ✕를 크게 띄웁니다.
+  const mark = $('[data-mark]');
+  function showMark(right) {
+    mark.hidden = right == null;
+    if (right == null) return;
+    mark.className = 'binary-mark ' + (right ? 'right' : 'wrong');
+    mark.replaceChildren(element('b',right ? '✓' : '✕'),element('span',right ? '정답!' : '오답'));
+  }
   function drawBits(reveal) {
     bitButtons.forEach((node,index) => {
       node.querySelector('b').textContent = bits[index];
       node.classList.toggle('on',bits[index] === 1);
       node.classList.toggle('should',Boolean(reveal) && reveal[index] === '1');
+      node.classList.toggle('right',state === 'checking' && !reveal && bits[index] === 1);
       node.disabled = state !== 'asking';
       node.setAttribute('aria-label',`${PLACES[index]}의 자리 ${bits[index]}`);
     });
@@ -101,6 +113,7 @@ export function binary({body,signal,complete}) {
     $('[data-target]').textContent = target;
     status.textContent = '켜진 자리의 합 = 목표 수';
     submit.disabled = false;
+    showMark(null);
     hud();
     drawBits();
   }
@@ -111,6 +124,7 @@ export function binary({body,signal,complete}) {
     const value = bits.reduce((sum,bit,index) => sum + bit*PLACES[index],0);
     state = 'checking';
     submit.disabled = true;
+    showMark(value === target);
     if (value === target) {
       const gained = BASE + Math.round(BONUS * Math.max(0,1 - spent/1000/BONUS_TIME));
       score += gained;
@@ -125,7 +139,7 @@ export function binary({body,signal,complete}) {
     nextTimer = setTimeout(() => {
       round++;
       if (round < BINARY_ROUNDS) ask(); else finish();
-    },value === target ? 800 : 2000);
+    },value === target ? 1000 : 2000);
   }
   function finish() {
     state = 'done';
@@ -136,8 +150,13 @@ export function binary({body,signal,complete}) {
     $('[data-target]').textContent = '✓';
     start.textContent = '다시 하기';
     start.focus();
+    showMark(null);
     hud();
     drawBits();
+    const summary = status.textContent;
+    if (score > 0) void save('binary',score).then(result => {
+      if (result?.place && state === 'done') status.textContent = `${summary} · 내 순위 ${result.place}위`;
+    });
     if (passed) complete();
   }
   start.onclick = () => {
@@ -152,12 +171,18 @@ export function binary({body,signal,complete}) {
     bitButtons[0].focus();
   };
   submit.onclick = answer;
-  body.addEventListener('keydown',event => {
-    if (state !== 'asking' || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (/^Digit[1-5]$/.test(event.code)) { event.preventDefault(); toggle(Number(event.code.slice(5))-1); }
-    else if (event.key === 'Enter') { event.preventDefault(); answer(); }
+  // 제출하면 단추가 꺼지면서 초점이 사라지므로, 초점이 어디에 있든 듣도록 document에 답니다.
+  document.addEventListener('keydown',event => {
+    if (state !== 'asking' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    const place = /^(?:Digit|Numpad)([1-5])$/.exec(event.code);
+    if (place) { event.preventDefault(); toggle(Number(place[1])-1); }
+    else if (event.key === 'Enter') {
+      if (event.target.closest?.('[data-start],[data-tab],#close')) return;
+      event.preventDefault();
+      answer();
+    }
     else if (event.key === 'Backspace') { event.preventDefault(); bits = Array(PLACES.length).fill(0); drawBits(); }
-  },{signal}); // body는 창을 닫아도 남아 있어 직접 정리해야 합니다.
+  },{signal});
   signal.addEventListener('abort',() => { clearInterval(timer); clearTimeout(nextTimer); },{once:true});
   hud();
   drawBits();

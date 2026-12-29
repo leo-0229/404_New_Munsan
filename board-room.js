@@ -9,6 +9,7 @@ const THINK = 450; // AI가 두기 전 잠깐 멈추는 시간(ms)
 //   buildBoard(panel,{move,swap})  판을 그리고 render(state)를 돌려줍니다.
 //   intro(panel,start)             처음 화면
 //   counts(state) 끝난 판을 이수로 칠지
+//   ended(state)  오프라인 한 판이 끝났을 때, quit(state) 두던 판을 그만뒀을 때 (선택)
 //   guide(panel,start)             있으면 가이드 버튼을 보입니다.
 // }
 export function boardRoom({body,signal,api,watchRoom,currentUser,report,complete},game) {
@@ -52,6 +53,7 @@ export function boardRoom({body,signal,api,watchRoom,currentUser,report,complete
     function put(next) {
       if (!next) return;
       state = {...next,mode};
+      if (!state.turn) game.ended?.(state);
       render(state);
       if (!state.turn) { if (counts(state)) complete(); }
       else if (mode === 'ai' && state.turn === 2) timer = setTimeout(() => put(game.ai(state)),THINK);
@@ -65,7 +67,10 @@ export function boardRoom({body,signal,api,watchRoom,currentUser,report,complete
     again.textContent = '다시 하기';
     again.onclick = () => offline(mode);
     panel.append(again);
-    cleanup = () => { clearTimeout(timer); };
+    cleanup = () => {
+      clearTimeout(timer);
+      if (state.turn && state.board.some(Boolean)) game.quit?.(state);
+    };
     render(state);
   }
 

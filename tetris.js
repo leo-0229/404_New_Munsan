@@ -24,7 +24,7 @@ function dimensions(cells) {
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function tetris({body,signal,complete}) {
+export function tetris({body,save,signal,complete}) {
   body.innerHTML = `<div class="tetris-layout">
     <div class="tetris-play">
       <div class="tetris-well">
@@ -87,6 +87,10 @@ export function tetris({body,signal,complete}) {
     if (!fits(current.cells,current.x,current.y)) {
       current = null;
       setMode('over');
+      const result = `${lines}줄 · ${score.toLocaleString('ko-KR')}점`;
+      if (score > 0) void save('tetris',score).then(saved => {
+        if (saved?.place && mode === 'over') body.querySelector('[data-note]').textContent = `${result} · 내 순위 ${saved.place}위`;
+      });
       if (lines >= TETRIS_GOAL) complete();
     }
     drawPreview();
@@ -296,7 +300,7 @@ export function tetris({body,signal,complete}) {
     frame = requestAnimationFrame(tick);
   }
 
-  body.addEventListener('keydown',event => {
+  document.addEventListener('keydown',event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'KeyP') {
       if (!event.repeat) togglePause();
@@ -304,11 +308,11 @@ export function tetris({body,signal,complete}) {
     }
     const action = KEYS.get(event.code);
     if (mode !== 'playing' || !action) return;
-    if (event.code === 'Space' && event.target.closest('button,input')) return;
+    if (event.code === 'Space' && event.target.closest?.('button,input')) return;
     event.preventDefault();
     if (event.repeat && (action === 'rotate' || action === 'drop')) return;
     act(action);
-  },{signal}); // body는 창을 닫아도 남아 있어 직접 정리해야 합니다.
+  },{signal}); // 게임판 밖을 눌러 초점이 빠져도 듣도록 document에 답니다.
   playButton.onclick = () => { if (mode === 'paused') togglePause(); else start(); };
   pauseButton.onclick = togglePause;
 
@@ -348,6 +352,7 @@ export function tetris({body,signal,complete}) {
   window.addEventListener('blur',stopRepeat);
   signal.addEventListener('abort',() => {
     cancelAnimationFrame(frame);
+    if ((mode === 'playing' || mode === 'paused') && score > 0) void save('tetris',score); // 도중에 나가도 점수는 남깁니다.
     stopRepeat();
     document.removeEventListener('visibilitychange',onHide);
     window.removeEventListener('blur',stopRepeat);

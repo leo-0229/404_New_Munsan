@@ -1,6 +1,7 @@
 import {client,connectionHint,request} from './db.js';
 import {button,element,recordNames,scoreText} from './ui.js';
 import {forgetAdmin,readAdmin,saveAdmin,watchAdmin} from './admin-session.js';
+import {skimPanel} from './skim.js';
 import {pendingRewards,rewardText,STAMPS} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
@@ -49,7 +50,7 @@ async function load() {
   clearTimeout(timer);
   try {
     data = await desk('summary');
-    if (tab !== 'treats' && tab !== 'stock' && !busy) extra = await desk(tab);
+    if (!['treats','stock','skim'].includes(tab) && !busy) extra = await desk(tab);
     render();
     $('#desk-updated').textContent = new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 갱신';
   } catch (error) {
@@ -60,7 +61,7 @@ async function load() {
 }
 
 const reasons = {start:'체험 3개',complete:'체험 이수',complete_choco:'체험 이수',typing_goal:'타자 목표 달성',typing_best:'타자 부스 최고',flight_best:'비행 부스 최고',ten_perfect:'10초 정확히'};
-// 8초마다 목록을 다시 그려도 고른 맛이 남도록 학생별로 보관합니다.
+// 8초마다 목록을 다시 그려도 고른 간식이 남도록 학생별로 보관합니다.
 const picks = new Map();
 
 function owedOf(person) {
@@ -72,7 +73,7 @@ function owedOf(person) {
   return owed;
 }
 
-// 마이쮸 맛은 학생에게 물어보고 직접 고릅니다. 나머지는 많이 남은 것부터 미리 골라 둡니다.
+// 많이 남은 것부터 미리 골라 둡니다. 마이쮸가 맛별로 나뉘어 있으면(예전 SQL) 저절로 고르지 않습니다.
 function chosenOf(person) {
   const saved = picks.get(person.id) ?? {};
   const chosen = {};
@@ -81,14 +82,14 @@ function chosenOf(person) {
     const list = [];
     const add = item => { list.push(item); room.set(item,room.get(item)-1); };
     for (const item of count ? (saved[grp] ?? []).slice(-count) : []) if (room.get(item) > 0) add(item);
-    while (grp !== 'maichew' && list.length < count) add([...room].reduce((most,next) => next[1] > most[1] ? next : most)[0]);
+    while ((grp !== 'maichew' || room.size === 1) && list.length < count) add([...room].reduce((most,next) => next[1] > most[1] ? next : most)[0]);
     chosen[grp] = list;
   }
   picks.set(person.id,chosen);
   return chosen;
 }
 
-// 줄 선 학생이 고른 맛. 다른 맛을 누르면 먼저 고른 것부터 바뀝니다.
+// 줄 선 학생에게 줄 간식. 다른 것을 누르면 먼저 고른 것부터 바뀝니다.
 function picker(person) {
   const box = element('div',null,'desk-picks');
   const chosen = chosenOf(person);
@@ -96,8 +97,14 @@ function picker(person) {
   for (const [grp,list] of Object.entries(chosen)) {
     const count = owed[grp];
     const row = element('div',null,'row');
+    const choices = data.snacks.filter(snack => snack.grp === grp);
+    if (choices.length === 1) {
+      row.append(element('span',`${choices[0].label} ${count}개 · ${choices[0].left}개 남음`,'desk-single'));
+      box.append(row);
+      continue;
+    }
     row.append(element('small',`${data.groups.find(group => group.grp === grp).label} ${list.length}/${count}`,list.length === count ? 'done' : ''));
-    for (const snack of data.snacks.filter(snack => snack.grp === grp)) {
+    for (const snack of choices) {
       const mine = list.filter(item => item === snack.item).length;
       const chip = button(snack.label.replace('마이쮸 ','') + (mine > 1 ? ` ×${mine}` : ''),() => {
         if (!count) return;
@@ -158,13 +165,14 @@ function render() {
   }));
   for (const control of document.querySelectorAll('[data-tab]')) control.setAttribute('aria-pressed',String(control.dataset.tab === tab));
   $('#desk-stock').hidden = tab !== 'stock';
-  $('#desk-tools').hidden = tab === 'stock';
+  $('#desk-tools').hidden = tab === 'stock' || tab === 'skim';
   $('#desk-last').hidden = tab !== 'treats' || !last;
   if (last) $('#desk-last').replaceChildren(element('span',last.text),button('되돌리기',() => hand(last.person,'unhand'),'small'));
   $('#desk-pending').hidden = tab !== 'treats';
   $('#desk-list').hidden = tab !== 'treats';
   $('#desk-extra').hidden = tab === 'treats' || tab === 'stock';
   if (tab === 'stock') return;
+  if (tab === 'skim') { renderSkim(); return; }
   if (tab === 'users') { renderUsers(); return; }
   if (tab === 'records') { renderRecords(); return; }
   if (tab === 'handouts') { renderHandouts(); return; }
@@ -278,7 +286,7 @@ async function hand(person,action) {
     const chosen = chosenOf(person);
     for (const [grp,count] of Object.entries(owedOf(person))) {
       if (chosen[grp].length === count) continue;
-      report(`${data.groups.find(group => group.grp === grp).label} 맛을 ${count}개 골라 주세요.`);
+      report(`${data.groups.find(group => group.grp === grp).label} ${count}개를 골라 주세요.`);
       return;
     }
     for (const item of Object.values(chosen).flat()) items[item] = (items[item] ?? 0) + 1;
@@ -302,7 +310,7 @@ async function hand(person,action) {
 }
 
 // 이수와 상관없이 직접 건넨 간식(선생님, 방과 후 특별 간식). 입력하던 내용이 지워지지 않게 폼은 한 번만 만듭니다.
-const sources = {teacher:'선생님',special:'특별 간식',etc:'기타',reward:'이수 간식'};
+const sources = {teacher:'선생님',special:'특별 간식',etc:'기타',skim:'빼돌리기',reward:'이수 간식'};
 let giveForm = null;
 const giveLog = element('div',null,'stack');
 
@@ -320,7 +328,7 @@ function buildGiveForm() {
   const snack = field('간식',options(document.createElement('select'),data.snacks.map(item => [item.item,item.label])),'item');
   if (data.snacks.some(item => item.item === 'ferrero')) snack.value = 'ferrero';
   field('개수',Object.assign(document.createElement('input'),{type:'number',min:1,max:100,value:1,required:true}),'quantity');
-  field('구분',options(document.createElement('select'),Object.entries(sources).filter(([key]) => key !== 'reward')),'source');
+  field('구분',options(document.createElement('select'),Object.entries(sources).filter(([key]) => !['reward','skim'].includes(key))),'source');
   const recipient = field('누구에게',Object.assign(document.createElement('input'),{required:true,maxLength:40,placeholder:'예: 김○○ 선생님'}),'recipient');
   const note = field('메모(선택)',Object.assign(document.createElement('input'),{maxLength:100}),'note');
   form.append(element('button','주고 기록하기','blue'));
@@ -339,6 +347,14 @@ function buildGiveForm() {
     await load();
   };
   return form;
+}
+
+let skim = null;
+function renderSkim() {
+  const box = $('#desk-extra');
+  skim ??= skimPanel({desk,report,changed:() => { void load(); }});
+  if (skim.node.parentNode !== box) box.replaceChildren(skim.node);
+  skim.draw(data.snacks);
 }
 
 function renderHandouts() {

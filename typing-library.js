@@ -62,5 +62,36 @@ export const typingLibrary = [
     '진리를 탐구하는 대한학도들',
     '이곳이 우리학교 대곡중학교',
     '빛나는 우리학교 대곡중학교'
+  ]},
+  // code: 줄 앞 들여쓰기는 화면이 대신 넣어 주므로 치지 않습니다.
+  {id:'python-guess',title:'파이썬 · 숫자 맞히기',code:true,lines:[
+    'import random',
+    'answer = random.randint(1, 100)',
+    'count = 0',
+    'while True:',
+    '    guess = int(input("숫자: "))',
+    '    count += 1',
+    '    if guess > answer:',
+    '        print("더 작게!")',
+    '    elif guess < answer:',
+    '        print("더 크게!")',
+    '    else:',
+    '        print("정답!", count)',
+    '        break'
+  ]},
+  {id:'python-list',title:'파이썬 · 점수 계산',code:true,lines:[
+    'scores = [85, 92, 78, 100]',
+    'total = 0',
+    'for score in scores:',
+    '    total = total + score',
+    'average = total / len(scores)',
+    'print("평균:", average)',
+    'def grade(score):',
+    '    if score >= 90:',
+    '        return "A"',
+    '    return "B"',
+    'for score in scores:',
+    '    print(score, grade(score))',
+    'print("최고 점수:", max(scores))'
   ]}
 ];

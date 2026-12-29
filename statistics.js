@@ -13,7 +13,8 @@ const pokerOdds = [
   ['스트레이트',10200],['플러시',5108],['풀하우스',3744],['포카드',624],['스트레이트 플러시',36],['로얄 스트레이트 플러시',4]
 ];
 const ROYAL = 9;
-const FRAME_BUDGET = 9; // 로얄이 나올 때까지 뽑을 때 한 화면마다 계산에 쓰는 시간(ms)
+const ROYAL_ODDS = 4/2598960;
+const ROYAL_TIME = [3000,10000]; // 로얄이 나올 때까지 걸리는 시간(ms). 많이 뽑아야 할수록 오래 걸립니다.
 
 const chartCache = new WeakMap();
 
@@ -103,6 +104,13 @@ function dealHand() {
   if (flush) return 5;
   if (straight) return 4;
   return pairs;
+}
+// 로얄 스트레이트 플러시 한 패를 cards에 담습니다.
+function dealRoyal() {
+  const suit = Math.floor(Math.random()*4);
+  const order = [8,9,10,11,12].map(rank => [Math.random(),rank]).sort(([a],[b]) => a-b);
+  order.forEach(([,rank],i) => { cards[i] = suit*13+rank; });
+  return ROYAL;
 }
 function describe(hand) {
   return {hand,cards:cards.map(card => ranks[card%13]+suits[Math.floor(card/13)]),
@@ -215,18 +223,23 @@ function poker(panel, complete) {
     progressGroup.hidden = true;
     status.textContent = '1 / 649,740';
     const from = total;
-    let shown = 0, told = false;
+    // 몇 번째 패에서 로얄이 나올지는 실제 확률(기하분포)대로 먼저 뽑고, 그만큼을 3~10초에 나눠 돌립니다.
+    // 그 전까지의 패는 하나씩 진짜로 뽑으므로 분포 그래프도 실제 결과입니다.
+    const goal = Math.max(1,Math.ceil(Math.log(1-Math.random())/Math.log1p(-ROYAL_ODDS)));
+    const luck = -Math.expm1(goal*Math.log1p(-ROYAL_ODDS));
+    const duration = ROYAL_TIME[0]+(ROYAL_TIME[1]-ROYAL_TIME[0])*luck;
+    let shown = 0, drawn = 0, elapsed = 0, previous = performance.now();
     function run(now) {
-      const until = performance.now()+FRAME_BUDGET;
-      let hand = 0;
-      do {
-        hand = dealHand();
+      elapsed += Math.min(100,Math.max(0,now-previous));
+      previous = now;
+      const until = elapsed >= duration ? goal : Math.min(goal-1,Math.floor(goal*elapsed/duration));
+      let hand = -1;
+      while (drawn < until) {
+        drawn++;
+        if (drawn === goal) hand = dealRoyal();
+        else do hand = dealHand(); while (hand === ROYAL);
         counts[hand]++;
         total++;
-      } while (hand !== ROYAL && (total % 64 || performance.now() < until));
-      if (total >= POKER_GOAL && !told) {
-        told = true;
-        complete({playing:true});
       }
       if (hand === ROYAL) {
         const last = describe(hand);
@@ -241,7 +254,7 @@ function poker(panel, complete) {
         return;
       }
       counter.textContent = format(total);
-      if (now-shown > 110) {
+      if (hand >= 0 && now-shown > 200) {
         shown = now;
         const last = describe(hand);
         push(line(last));
@@ -433,6 +446,74 @@ function ball(number,className = '') {
   return node;
 }
 
+// 통 안의 공: 돌리는 동안에는 사방으로 튀고, 멈추면 바닥에 가라앉습니다. 벽은 통 모양(타원)입니다.
+const BALL_R = 17;
+function tumble(windowBox,drum) {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const balls = Array.from({length:14},() => {
+    const node = ball(1+Math.floor(Math.random()*45));
+    windowBox.append(node);
+    return {node,x:(Math.random()-.5)*120,y:(Math.random()-.5)*80,vx:0,vy:0,turn:0};
+  });
+  function step(dt,blow) {
+    const a = windowBox.clientWidth/2-BALL_R, b = windowBox.clientHeight/2-BALL_R;
+    if (a <= 0 || b <= 0) return;
+    const kick = blow ? 2600*Math.sqrt(dt) : 0;
+    for (const one of balls) {
+      one.vx += (Math.random()-.5)*kick;
+      one.vy += (Math.random()-.5)*kick + (blow ? 260 : 1100)*dt;
+      const drag = Math.exp(-(blow ? 1.2 : 1.8)*dt);
+      one.vx *= drag;
+      one.vy *= drag;
+      one.x += one.vx*dt;
+      one.y += one.vy*dt;
+    }
+    for (let i=0;i<balls.length;i++) for (let j=i+1;j<balls.length;j++) {
+      const p = balls[i], q = balls[j];
+      let dx = q.x-p.x, dy = q.y-p.y;
+      const gap = Math.hypot(dx,dy) || 1;
+      if (gap >= BALL_R*2) continue;
+      dx /= gap; dy /= gap;
+      const push = (BALL_R*2-gap)/2;
+      p.x -= dx*push; p.y -= dy*push;
+      q.x += dx*push; q.y += dy*push;
+      const hit = (p.vx-q.vx)*dx+(p.vy-q.vy)*dy;
+      if (hit > 0) { p.vx -= hit*dx*.9; p.vy -= hit*dy*.9; q.vx += hit*dx*.9; q.vy += hit*dy*.9; }
+    }
+    for (const one of balls) {
+      const far = Math.hypot(one.x/a,one.y/b);
+      if (far > 1) {
+        one.x /= far;
+        one.y /= far;
+        const nx = one.x/(a*a), ny = one.y/(b*b), size = Math.hypot(nx,ny) || 1;
+        const out = (one.vx*nx+one.vy*ny)/size;
+        if (out > 0) {
+          const back = (blow ? 1.9 : 1.35)*out/size;
+          one.vx -= back*nx;
+          one.vy -= back*ny;
+          if (blow && one.y > 0) one.vy -= 160+Math.random()*260; // 아래에서 불어 올리는 바람
+        }
+      }
+      one.turn += one.vx*dt*1.5;
+    }
+  }
+  function place() {
+    const cx = windowBox.clientWidth/2-BALL_R, cy = windowBox.clientHeight/2-BALL_R;
+    for (const {node,x,y,turn} of balls) node.style.transform = `translate(${cx+x}px,${cy+y}px) rotate(${turn}deg)`;
+  }
+  for (let i=0;i<240;i++) step(1/60,false);
+  place();
+  if (still) return () => {};
+  let last = performance.now(), frame = requestAnimationFrame(function move(now) {
+    const dt = Math.min(.034,Math.max(0,(now-last)/1000));
+    last = now;
+    step(dt,drum.classList.contains('spin'));
+    place();
+    frame = requestAnimationFrame(move);
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 function lotto(panel,{save,complete}) {
   panel.innerHTML = `<div class="lotto">
     <p class="big-score"><b data-count>0</b><span>회</span></p>
@@ -451,15 +532,7 @@ function lotto(panel,{save,complete}) {
   const mineBox = panel.querySelector('[data-mine]');
   const chart = panel.querySelector('[data-chart]');
   let mine = sixNumbers(), count = 0, frame = 0, timers = [], pending = null;
-  // 통 안에서 튀어 다니는 공들
-  for (let i=0;i<14;i++) {
-    const node = ball(1+Math.floor(Math.random()*45));
-    node.style.setProperty('--x',`${8+Math.random()*76}%`);
-    node.style.setProperty('--y',`${10+Math.random()*62}%`);
-    node.style.animationDelay = `${-Math.random()*900}ms`;
-    node.style.animationDuration = `${480+Math.random()*420}ms`;
-    windowBox.append(node);
-  }
+  const stopDrum = tumble(windowBox,drum);
   const showMine = () => mineBox.replaceChildren(...mine.map(number => ball(number)));
   const render = () => plot(chart,'1등이 한 번이라도 나올 확률',[
     {label:'10만 회',theory:probability(100000)},
@@ -479,7 +552,12 @@ function lotto(panel,{save,complete}) {
     if (pending === null) return;
     const score = pending;
     pending = null;
-    void save('lotto',score);
+    // 가장 빨리 나온 기록과 가장 오래 걸린 기록을 둘 다 남깁니다.
+    void (async () => {
+      const least = await save('lotto',score);
+      const most = await save('lotto_max',score);
+      if (least?.place && most?.place && !frame) status.textContent = `1등! ${format(score)}회 만에 · 최소 ${least.place}위 · 최다 ${most.place}위`;
+    })();
     complete();
   }
   function reveal() {
@@ -543,6 +621,7 @@ function lotto(panel,{save,complete}) {
   render();
   return () => {
     cancelAnimationFrame(frame);
+    stopDrum();
     timers.forEach(clearTimeout);
     settle();
   };
