@@ -5,7 +5,7 @@ import {renderAdmin} from './admin.js';
 import {saveAdmin} from './admin-session.js';
 import {button,element,recordNames,scoreText} from './ui.js';
 import {boothGuide} from './guide.js';
-import {passportCard,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
+import {passportCard,erasePanel,passportDesk,pendingRewards,rewardText,isMandatory,progressOf,progressText,stampName,REQUIRED} from './passport.js';
 
 const $ = selector => document.querySelector(selector);
 const modal = $('#modal');
@@ -268,7 +268,15 @@ $('#identity').onclick = () => {
   if (!user || user.admin) return;
   const signal = openModal('내 여권');
   const actor = user;
-  const draw = () => body.replaceChildren(passportCard({...profile,student_no:actor.student_no,name:actor.name,games:[...completedGames]}));
+  const card = element('div');
+  const draw = () => card.replaceChildren(passportCard({...profile,student_no:actor.student_no,name:actor.name,games:[...completedGames]}));
+  body.append(card,erasePanel(async pin => {
+    await api('erase',{pin},actor);
+    if (actor !== user) return;
+    resetPerson();
+    report('내 데이터를 모두 지웠어요.');
+    void refreshOnline();
+  }));
   draw();
   void loadMe().then(() => { if (!signal.aborted && actor === user) draw(); });
 };

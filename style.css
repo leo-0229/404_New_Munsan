@@ -395,3 +395,5 @@ button.royal{background:linear-gradient(110deg,#7a2bd6,#c2283f);border-color:#5b
 .skim-list{display:grid;gap:8px}.skim-row{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:10px 14px;background:var(--white);border:1px solid var(--line);border-radius:12px}
 .skim-row div{display:grid}.skim-row small{color:var(--muted)}.skim-row>b{min-width:2.2em;text-align:center;font:700 1.7rem var(--mono)}.skim-row button{min-width:52px;font-size:1.25rem;font-weight:900}
 .desk-single{font-weight:700}
+/* 내 데이터 삭제 */
+.erase{margin-top:14px}.erase-open{font-size:.82rem;color:var(--muted);border-color:var(--line);box-shadow:none}.erase-form{border:1px solid #c2283f;border-radius:10px;padding:14px}.erase-form .danger{background:#c2283f;border-color:#c2283f;color:#fff}

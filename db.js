@@ -26,6 +26,7 @@ export async function request(action, args, user) {
     record:['booth_record',{token,game:args?.game,score:args?.score,accuracy:args?.accuracy ?? null}],
     me:['booth_me',{token}],
     passport:['booth_passport',{token,avatar:args?.avatar ?? ''}],
+    erase:['booth_erase',{token,pin:args?.pin ?? ''}],
     board:['booth_rank',{game:args?.game,size:args?.size ?? 10}],
     desk:['booth_desk',{token,action:args?.action,args:args?.args ?? {}}]
   };
@@ -41,7 +42,7 @@ export async function request(action, args, user) {
         : `운영자가 ${{hex:'헥스 SQL(hex.sql)',ttt:'최신 SQL(snacks.sql)'}[room] ?? '오목 SQL'}을 적용하면 온라인 대전을 사용할 수 있어요.`);
     }
     if (calls[action] && error.code === 'PGRST202') {
-      throw new Error('운영자가 최신 SQL(rewards.sql)을 적용하면 사용할 수 있어요.');
+      throw new Error(`운영자가 최신 SQL(${action === 'erase' ? 'snacks.sql' : 'rewards.sql'})을 적용하면 사용할 수 있어요.`);
     }
     console.error('Supabase 요청 실패', action, error.code);
     throw new Error('서버 요청에 실패했습니다. 연결 또는 SQL 설정을 확인해 주세요.');
