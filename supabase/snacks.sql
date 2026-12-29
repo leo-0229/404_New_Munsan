@@ -317,6 +317,8 @@ create table if not exists booth.snacks (
   stock integer not null check (stock between 0 and 100000),
   place integer not null
 );
+-- 데스크에서 나간 수를 직접 고치면, 지급 기록의 합계와 다른 만큼을 adjust에 둡니다. (나간 수 = 기록 합계 + adjust)
+alter table booth.snacks add column if not exists adjust integer not null default 0;
 alter table booth.snacks enable row level security;
 -- 마이쮸는 맛을 나누지 않고 한 가지로 셉니다. 처음이면 535개(포도 140·복숭아 110·사과 155·딸기 130)이고,
 -- 맛별로 세던 재고가 있으면 그 합계를 이어받습니다. (나간 기록은 아래에서 옮깁니다.)
@@ -351,7 +353,7 @@ alter table booth.handouts enable row level security;
 
 create or replace function booth.snack_left(snack text)
 returns integer language sql stable security definer set search_path = '' as $$
-  select s.stock - coalesce((select sum(h.quantity) from booth.handouts h where h.item = s.item),0)::integer
+  select s.stock - s.adjust - coalesce((select sum(h.quantity) from booth.handouts h where h.item = s.item),0)::integer
   from booth.snacks s where s.item = snack;
 $$;
 -- 종류별로 남은 재고에서, 이미 받기로 한 학생 몫을 뺀 수
@@ -512,7 +514,7 @@ end $$;
 revoke all on function public.booth_record(text,text,integer,integer) from public, anon, authenticated;
 grant execute on function public.booth_record(text,text,integer,integer) to anon;
 
--- 4) 도장 데스크: 건네기, 직접 지급, 빼돌리기, 남은 수 맞추기
+-- 4) 도장 데스크: 건네기, 직접 지급, 빼돌리기, 수량 고치기
 create or replace function public.booth_desk(token text, action text, args jsonb default '{}')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -530,7 +532,7 @@ begin
   visitor := booth.session_account(token);
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
   if not visitor.admin then return jsonb_build_object('error','관리자 계정으로 로그인해 주세요.'); end if;
-  if action in ('hand','unhand','give','unskim','cancel','count') then
+  if action in ('hand','unhand','give','unskim','cancel','count','total','gone') then
     perform pg_advisory_xact_lock(hashtext('booth-reward-stock'));
   end if;
 
@@ -607,6 +609,22 @@ begin
       return jsonb_build_object('error','0 이상의 정수로 입력해 주세요.');
     end if;
     update booth.snacks s set stock = (args->>'left')::integer + s.stock - booth.snack_left(s.item) where s.item = args->>'item';
+    return '{}'::jsonb;
+  elsif action in ('total','gone') then
+    -- 전체 수(total)나 나간 수(gone)를 고칩니다. 나머지 하나는 그대로 두고 남은 수가 따라 바뀝니다.
+    -- args: {item, value}
+    select s.* into snack from booth.snacks s where s.item = args->>'item';
+    amount := (args->>'value')::integer;
+    if snack.item is null then return jsonb_build_object('error','간식을 골라 주세요.'); end if;
+    if amount is null or amount not between 0 and 100000 then return jsonb_build_object('error','0~100000 사이의 정수로 입력해 주세요.'); end if;
+    need := snack.stock - booth.snack_left(snack.item);  -- 지금 나간 수
+    if action = 'total' then
+      if amount < need then return jsonb_build_object('error',format('이미 %s개 나갔어요. 전체 수는 그보다 적을 수 없어요.',need)); end if;
+      update booth.snacks s set stock = amount where s.item = snack.item;
+    else
+      if amount > snack.stock then return jsonb_build_object('error',format('전체 %s개보다 많을 수 없어요. 전체 수를 먼저 고쳐 주세요.',snack.stock)); end if;
+      update booth.snacks s set adjust = s.adjust + amount - need where s.item = snack.item;
+    end if;
     return '{}'::jsonb;
   elsif action = 'handouts' then
     return coalesce((select jsonb_agg(x order by x.created_at desc) from (

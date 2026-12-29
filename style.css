@@ -167,7 +167,7 @@ canvas{width:min(100%,720px,105dvh);height:auto;display:block;margin:auto;border
 .desk-item .row{justify-content:space-between;width:100%}.desk-item strong{font-size:1.05rem}.desk-left{font-weight:800;color:#1f6a3f}
 .desk-item.low .desk-left{color:#b06a00}.desk-item.empty .desk-left{color:#a3243e}.desk-item.empty{background:#fff1f3}
 .desk-bar{display:block;width:100%;height:9px;background:#e7eaf2;border-radius:9px;overflow:hidden}.desk-bar b{display:block;height:100%;background:var(--blue)}
-.desk-item p{color:var(--muted);font-size:.84rem}
+.desk-item p{color:var(--muted);font-size:.84rem}.desk-edits{display:flex;flex-wrap:wrap;gap:6px}
 .desk-tools{margin:16px 0 8px}.desk-tools input{flex:1;min-width:200px;font-size:1.05rem}
 .desk-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .desk-list li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--white);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
