@@ -426,7 +426,7 @@ begin
   return '{}'::jsonb;
 end $$;
 
--- 이수하면 한 사람에 간식 1개. 마이쮸가 다 나가면 초코바로 줍니다.
+-- 이수하면 한 사람에 마이쮸 2개(하나만 남았으면 1개). 마이쮸가 다 나가면 초코바 1개로 줍니다.
 -- 예전 규칙(체험 3개·이수 간식)으로 이미 받은 사람에게는 또 주지 않습니다. 이번에 새로 생긴 것만 돌려줍니다.
 create or replace function booth.settle_rewards(person uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -435,7 +435,7 @@ declare
 begin
   if booth.is_complete(person) and not exists (select 1 from booth.rewards r
        where r.account_id = person and r.kind in ('start','complete','complete_choco'))
-     and (booth.grant_reward(person,'complete','maichew',1) or booth.grant_reward(person,'complete','choco',1)) then
+     and (booth.grant_reward(person,'complete','maichew',2) or booth.grant_reward(person,'complete','choco',1)) then
     fresh := fresh || 'complete'::text;
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('kind',r.kind,'item',r.item,'label',i.label,'quantity',r.quantity) order by r.kind)

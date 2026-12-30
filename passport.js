@@ -240,7 +240,7 @@ export function passportDesk({body,request,signal,onDone}) {
     talk.replaceChildren();
     const speaker = element('div',null,'passport-speaker');
     const bubble = element('div',null,'passport-bubble');
-    bubble.append(element('p','여권이 나왔어요! 쾅!'),element('p',`도장 ${REQUIRED}개 = 이수 → 간식 1개`),element('p',`필수 · ${MANDATORY.map(([,title]) => title).join(', ')}`));
+    bubble.append(element('p','여권이 나왔어요! 쾅!'),element('p',`도장 ${REQUIRED}개 = 이수 → 마이쮸 2개`),element('p',`필수 · ${MANDATORY.map(([,title]) => title).join(', ')}`));
     speaker.append(element('span','>_','passport-mascot'),bubble);
     talk.append(speaker,go);
     go.focus();
