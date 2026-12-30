@@ -1,4 +1,4 @@
--- 간식 재고 + 이수 간식 + 직접 지급 기록(선생님·특별 간식·빼돌리기) + 랭킹(블록 드롭·비트 러시·틱택토 연승·로또 최다) + 새 체험(틱택토·10초 맞추기) + 헥스 9×9 + 온라인 틱택토 + 별점만 남기기 + 내 데이터 삭제
+-- 간식 재고 + 이수 간식 + 직접 지급 기록(선생님·특별 간식·빼돌리기) + 랭킹(블록 드롭·비트 러시·틱택토 연승·로또 최다) + 새 체험(틱택토·10초 맞추기) + 헥스 9×9 + 온라인 틱택토 + 별점만 남기기 + 내 데이터 삭제 + 이수 조건(포트폴리오 포함 체험 4개)
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql, hex.sql, portfolio.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
 -- 여러 번 실행해도 안전합니다. 재고 수량은 처음 실행할 때만 넣습니다. omok.sql, rewards.sql, hex.sql, portfolio.sql 중 하나를 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
@@ -401,7 +401,32 @@ begin
 end $$;
 revoke all on function booth.grant_reward(uuid,text,text,integer) from public, anon, authenticated;
 
--- 이수(필수 3개 포함 서로 다른 체험 6개 이상)하면 한 사람에 간식 1개. 마이쮸가 다 나가면 초코바로 줍니다.
+-- 이수 조건: 문정동 포트폴리오를 포함해 서로 다른 체험 4개 이상. (portfolio.sql의 함수를 대신합니다. passport.js의 REQUIRED, MANDATORY와 맞춰 주세요.)
+create or replace function booth.is_complete(person uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select count(*) >= 4
+     and count(*) filter (where p.game_id = 'portfolio') = 1
+  from booth.progress p where p.account_id = person;
+$$;
+revoke all on function booth.is_complete(uuid) from public, anon, authenticated;
+
+create or replace function public.booth_guest_sign(token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  visitor booth.accounts;
+begin
+  visitor := booth.session_account(token);
+  if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
+  if visitor.admin then return jsonb_build_object('error','학생 계정으로 방명록을 남겨 주세요.'); end if;
+  if not booth.is_complete(visitor.id) then
+    return jsonb_build_object('error','문정동 포트폴리오를 포함해 체험 네 개를 완료한 뒤 방명록을 남겨 주세요.');
+  end if;
+  insert into booth.guestbook (account_id, name) values (visitor.id, visitor.name);
+  delete from booth.sessions where token_hash = extensions.digest(token,'sha256');
+  return '{}'::jsonb;
+end $$;
+
+-- 이수하면 한 사람에 간식 1개. 마이쮸가 다 나가면 초코바로 줍니다.
 -- 예전 규칙(체험 3개·이수 간식)으로 이미 받은 사람에게는 또 주지 않습니다. 이번에 새로 생긴 것만 돌려줍니다.
 create or replace function booth.settle_rewards(person uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
