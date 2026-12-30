@@ -1,7 +1,7 @@
 import {element} from './ui.js';
 import {banner,confetti} from './fx.js';
 
-export const POKER_GOAL = 1000;
+const POKER_GOAL = 1000;
 export const DICE_GOAL = 200;
 const POKER_DURATION = 5000;
 const format = number => number.toLocaleString('ko-KR');
@@ -628,7 +628,7 @@ function lotto(panel,{save,complete}) {
 }
 
 export function stats({body,save,signal,complete}) {
-  body.innerHTML = '<div class="stack"><div class="row stats-tabs"><button type="button" data-kind="poker">포커</button><button type="button" data-kind="dice">주사위</button><button type="button" data-kind="lotto">로또</button></div><div class="stack" data-experiment></div></div>';
+  body.innerHTML = '<div class="stack"><div class="row stats-tabs"><button type="button" data-kind="lotto">로또</button><button type="button" data-kind="poker">포커</button><button type="button" data-kind="dice">주사위</button></div><div class="stack" data-experiment></div></div>';
   const tabs = body.querySelectorAll('[data-kind]');
   const panel = body.querySelector('[data-experiment]');
   let stop = () => {};
@@ -640,6 +640,6 @@ export function stats({body,save,signal,complete}) {
     else stop = lotto(panel,{save,complete});
   }
   for (const tab of tabs) tab.onclick = () => open(tab.dataset.kind);
-  open('poker');
+  open('lotto');
   signal.addEventListener('abort',() => stop(),{once:true});
 }

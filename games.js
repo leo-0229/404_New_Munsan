@@ -1,6 +1,6 @@
 import {typing,TYPING_PASS} from './typing.js';
 import {flight,FLIGHT_GOAL} from './flight.js';
-import {stats,POKER_GOAL} from './statistics.js';
+import {stats} from './statistics.js';
 import {quiz,QUIZ_TOTAL,QUIZ_PASS} from './ai-quiz.js';
 import {tetris,TETRIS_GOAL} from './tetris.js';
 import {binary,BINARY_PASS} from './binary.js';
@@ -18,7 +18,7 @@ export const games = [
   ['flight','▲','플래피 비행',`${FLIGHT_GOAL}개`,'통과','#fff0bd'],
   ['ten','10','10초 맞추기',`±${TEN_PASS/1000}초`,'오차','#ffe9f3'],
   ['tictactoe','✕','틱택토','1승','AI · 온라인','#ffeadb'],
-  ['stats','∑','통계 시뮬레이션',`${POKER_GOAL.toLocaleString('ko-KR')}패`,'포커 · 주사위 · 로또','#f1e6ff'],
+  ['stats','∑','통계 시뮬레이션','1등','로또 · 포커 · 주사위','#f1e6ff'],
   ['omok','◐','오목','1판','AI · 2인 · 온라인','#dcf1ef'],
   ['tetris','▦','블록 드롭',`${TETRIS_GOAL}줄`,'지우기','#e1ecff'],
   ['hex','⬢','헥스','1판','AI · 2인 · 온라인','#ffe3e0'],
