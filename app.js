@@ -155,6 +155,7 @@ function updateProgress() {
   $('#guest-progress').textContent = progress.complete
     ? '이수 완료!'
     : progressText(progress);
+  if (user && !user.admin) $('#login').textContent = progress.complete ? '이름 남기고 로그아웃' : '로그아웃 / 다음 사람 시작하기';
   $('#guest-sign').disabled = guestBusy || !user || user.admin || !progress.complete;
   for (const card of document.querySelectorAll('.game-card')) {
     const done = completedGames.has(card.dataset.game);
@@ -181,14 +182,19 @@ async function api(action,args,actor=user) {
   }
 }
 
-async function signOut() {
+// byButton: 본인이 로그아웃 단추를 누른 경우. 이수했다면 방명록에 이름도 남깁니다. 자리를 비워 저절로 로그아웃될 때는 남기지 않습니다.
+async function signOut(byButton = false) {
   if (!user || signingOut) return;
   signingOut = true;
   const actor = user;
+  const leaveName = byButton && !actor.admin && !guestBusy && progressOf(completedGames).complete;
   resetPerson();
   try {
-    await request('logout',{},actor);
-    if (!user) report('로그아웃했습니다. 다음 사람이 시작할 수 있어요.');
+    // 방명록을 남기면 서버가 로그아웃까지 합니다. 남기지 못했으면 로그아웃만 합니다.
+    const signed = leaveName && await request('guest_sign',{},actor).then(() => true,() => false);
+    if (!signed) await request('logout',{},actor);
+    if (!user) report(signed ? '방명록에 이름을 남겼습니다. 다음 사람이 시작할 수 있어요.'
+      : leaveName ? '로그아웃했지만 방명록에 이름을 남기지 못했어요. 다시 로그인해 남겨 주세요.' : '로그아웃했습니다. 다음 사람이 시작할 수 있어요.');
   } catch (error) {
     if (!user && !error.expired) report('이 PC를 초기화했습니다. 접속 현황은 잠시 후 갱신됩니다.');
   } finally { signingOut = false; }
@@ -283,7 +289,7 @@ function openPoker() {
   pokerRoom({body,signal,api,actor:user,report});
 }
 $('#poker').onclick = openPoker;
-$('#login').onclick = () => user ? void signOut() : openLogin();
+$('#login').onclick = () => user ? void signOut(true) : openLogin();
 $('#hero-login').onclick = () => openLogin();
 $('#admin-login').onclick = () => openLogin(true,openAdmin);
 $('#admin-panel').onclick = openAdmin;
