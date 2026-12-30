@@ -1,4 +1,4 @@
--- 문정동 포트폴리오(별점·피드백) + 비트 러시 등록 + 이수 조건(필수 3개 포함 체험 6개)
+-- 문정동 포트폴리오(별점·피드백) + 비트 러시 등록 + 이수 조건(포트폴리오 포함 체험 4개)
 -- schema.sql, guestbook-name-only.sql, omok.sql, rewards.sql, hex.sql을 적용한 뒤 SQL Editor에서 이 파일 전체를 한 번 실행합니다.
 -- 여러 번 실행해도 안전합니다. rewards.sql을 다시 실행했다면 이 파일도 다시 실행해 주세요.
 begin;
@@ -11,11 +11,11 @@ alter table booth.progress drop constraint if exists progress_game_id_check;
 alter table booth.progress add constraint progress_game_id_check
   check (game_id in ('typing','flight','chance','quiz','stats','omok','tetris','hex','portfolio','binary','tictactoe','ten'));
 
--- 2) 이수 조건: 서로 다른 체험 6개 이상 + 필수 체험 3개(typing, quiz, portfolio) 모두
+-- 2) 이수 조건: 서로 다른 체험 4개 이상 + 필수 체험(portfolio). snacks.sql에도 같은 함수가 있으니 같이 바꿔 주세요.
 create or replace function booth.is_complete(person uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select count(*) >= 6
-     and count(*) filter (where p.game_id in ('typing','quiz','portfolio')) = 3
+  select count(*) >= 4
+     and count(*) filter (where p.game_id = 'portfolio') = 1
   from booth.progress p where p.account_id = person;
 $$;
 revoke all on function booth.is_complete(uuid) from public, anon, authenticated;
@@ -52,7 +52,7 @@ begin
   if visitor.id is null then return jsonb_build_object('error','다시 로그인해 주세요.','expired',true); end if;
   if visitor.admin then return jsonb_build_object('error','학생 계정으로 방명록을 남겨 주세요.'); end if;
   if not booth.is_complete(visitor.id) then
-    return jsonb_build_object('error','필수 체험(타자 연습·AI 용어 퀴즈·문정동 포트폴리오)을 포함해 체험 여섯 개를 완료한 뒤 방명록을 남겨 주세요.');
+    return jsonb_build_object('error','문정동 포트폴리오를 포함해 체험 네 개를 완료한 뒤 방명록을 남겨 주세요.');
   end if;
   insert into booth.guestbook (account_id, name) values (visitor.id, visitor.name);
   delete from booth.sessions where token_hash = extensions.digest(token,'sha256');

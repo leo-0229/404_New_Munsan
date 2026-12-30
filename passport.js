@@ -3,16 +3,16 @@ import {button,element} from './ui.js';
 export const AVATARS = ['🐱','🐶','🐰','🦊','🐻','🐼','🐸','🐧','🦉','🐯','🐨','🐹'];
 export const STAMPS = [['typing','타자'],['quiz','AI'],['portfolio','포폴'],['flight','비행'],['ten','10초'],['tictactoe','틱택'],['stats','통계'],['omok','오목'],['tetris','블록'],['hex','헥스'],['binary','이진']];
 export const stampName = id => STAMPS.find(([key]) => key === id)?.[1] ?? id;
-export const REQUIRED = 6;
-// 필수 이수 체험: 이 세 개를 포함해 서로 다른 체험을 REQUIRED개 이상 완료해야 이수입니다. 이수 간식은 supabase/snacks.sql의 booth.settle_rewards에서 정합니다.
-export const MANDATORY = [['typing','타자 연습'],['quiz','AI 용어 퀴즈'],['portfolio','문정동 포트폴리오']];
+export const REQUIRED = 4;
+// 필수 이수 체험: 이것을 포함해 서로 다른 체험을 REQUIRED개 이상 완료해야 이수입니다. 바꿀 때는 supabase/snacks.sql의 booth.is_complete도 같이 바꿔 주세요.
+export const MANDATORY = [['portfolio','문정동 포트폴리오']];
 export const isMandatory = id => MANDATORY.some(([key]) => key === id);
 
 export function progressOf(games = []) {
   const done = new Set(games);
   const missing = MANDATORY.filter(([id]) => !done.has(id)).map(([,title]) => title);
   const left = Math.max(REQUIRED-done.size,missing.length);
-  // steps: 필수가 빠져 있으면 6개를 넘겨도 6/6으로 보이지 않게 센 수
+  // steps: 필수가 빠져 있으면 4개를 넘겨도 4/4로 보이지 않게 센 수
   return {count:done.size,missing,left,complete:left === 0,steps:REQUIRED-left};
 }
 export function progressText(progress) {
