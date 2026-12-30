@@ -45,7 +45,7 @@ const topics = {
 };
 
 export const QUIZ_TOTAL = 10;
-export const QUIZ_PASS = 6;
+export const QUIZ_PASS = 4;
 const previousByTopic = new Map();
 
 function shuffled(items) {
